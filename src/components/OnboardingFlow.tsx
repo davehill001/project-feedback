@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { useToast } from '@/components/ui/use-toast';
-import { createBusiness, createAgent, createRule } from '@/lib/firestore';
+import { createBusiness, createAgent, createRule, logEvent, createUserMetric } from '@/lib/firestore';
 import type { Business, Agent, Rule } from '@/lib/types';
 
 // Onboarding step schemas
@@ -84,6 +84,12 @@ const OnboardingFlow: React.FC = () => {
       
       console.log('Business created successfully');
       
+      // Log successful business creation
+      await logEvent(user.uid, 'OnboardingFlow', 'info', 'Business created successfully', {
+        businessName: data.name,
+        step: 'business'
+      });
+      
       toast({
         title: 'Business created!',
         description: 'Your business context has been saved.',
@@ -97,6 +103,13 @@ const OnboardingFlow: React.FC = () => {
         code: error instanceof Error && 'code' in error ? (error as Error & { code?: string }).code : undefined,
         stack: error instanceof Error ? error.stack : undefined
       });
+      
+      // Log error
+      await logEvent(user.uid, 'OnboardingFlow', 'error', 'Failed to create business', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+        step: 'business'
+      });
+      
       toast({
         title: 'Error',
         description: 'Failed to create business. Please try again.',
@@ -147,6 +160,12 @@ const OnboardingFlow: React.FC = () => {
       // Save all rules
       await Promise.all(rules.map(rule => createRule(rule)));
 
+      // Log successful rules creation
+      await logEvent(user.uid, 'OnboardingFlow', 'info', 'Marketing rules saved successfully', {
+        rulesCount: rules.length,
+        step: 'marketing-rules'
+      });
+
       toast({
         title: 'Marketing rules saved!',
         description: 'Your content preferences have been configured.',
@@ -155,6 +174,13 @@ const OnboardingFlow: React.FC = () => {
       setCurrentStep(2);
     } catch (error) {
       console.error('Error saving marketing rules:', error);
+      
+      // Log error
+      await logEvent(user.uid, 'OnboardingFlow', 'error', 'Failed to save marketing rules', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+        step: 'marketing-rules'
+      });
+      
       toast({
         title: 'Error',
         description: 'Failed to save marketing rules. Please try again.',
@@ -170,6 +196,7 @@ const OnboardingFlow: React.FC = () => {
     
     setIsLoading(true);
     try {
+      // Create the agent
       const agentId = await createAgent({
         name: data.name,
         role: data.role,
@@ -179,15 +206,40 @@ const OnboardingFlow: React.FC = () => {
       });
       setAgentId(agentId);
       
+      // Log successful agent creation
+      await logEvent(user.uid, 'OnboardingFlow', 'info', 'Agent created successfully', {
+        agentName: data.name,
+        step: 'agent'
+      });
+      
       toast({
         title: 'Agent created!',
         description: 'Your AI agent is ready to help with content creation.',
       });
       
-      // Onboarding complete - redirect to main dashboard
-      window.location.href = '/create';
+      // Log onboarding completion
+      await logEvent(user.uid, 'OnboardingFlow', 'info', 'Onboarding completed successfully', {
+        totalSteps: 3,
+        completionTime: Date.now() // You could calculate actual time if needed
+      });
+      
+      // Create onboarding metric
+      await createUserMetric(user.uid, 'onboarding', 1, {
+        totalSteps: 3,
+        completionTime: Date.now()
+      });
+      
+      // Refresh the page to trigger onboarding completion check
+      window.location.reload();
     } catch (error) {
       console.error('Error creating agent:', error);
+      
+      // Log error
+      await logEvent(user.uid, 'OnboardingFlow', 'error', 'Failed to create agent', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+        step: 'agent'
+      });
+      
       toast({
         title: 'Error',
         description: 'Failed to create agent. Please try again.',

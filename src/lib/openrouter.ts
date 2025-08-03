@@ -93,13 +93,20 @@ export const parseFeedback = async (
 Analyze the feedback and extract:
 1. Type of rule (tone, spelling, style, format, other)
 2. Value (what the user wants)
-3. Scope (task, agent, function, company)
+3. Scope (task, agent, function, company) - choose the most appropriate scope based on the feedback
 4. Confidence (0-1)
+
+Scope guidelines:
+- task: Specific to this content piece only
+- agent: Applies to this agent's future content
+- function: Applies to all marketing content
+- company: Applies to all company content
 
 Examples:
 - "use friendlier tone" → type: "tone", value: "friendly", scope: "task", confidence: 0.9
 - "Australian spelling" → type: "spelling", value: "Australian", scope: "company", confidence: 0.8
 - "make it shorter" → type: "format", value: "concise", scope: "task", confidence: 0.7
+- "always use formal tone" → type: "tone", value: "formal", scope: "function", confidence: 0.9
 
 Return only a JSON object with these fields.`;
 

@@ -10,6 +10,7 @@ import { generateContent, generateTitle } from '@/lib/openrouter';
 import OnboardingFlow from '@/components/OnboardingFlow';
 import TaskSubmission from '@/components/TaskSubmission';
 import ArtifactViewer from '@/components/ArtifactViewer';
+import SideBySideViewer from '@/components/SideBySideViewer';
 import type { Artifact } from '@/lib/types';
 
 const Create: React.FC = () => {
@@ -19,6 +20,7 @@ const Create: React.FC = () => {
   const [artifacts, setArtifacts] = useState<Artifact[]>([]);
   const [isLoadingArtifacts, setIsLoadingArtifacts] = useState(false);
   const [selectedArtifact, setSelectedArtifact] = useState<Artifact | null>(null);
+  const [isFullScreenOpen, setIsFullScreenOpen] = useState(false);
   const retryCountRef = useRef(0);
   const maxRetries = 3;
 
@@ -100,72 +102,22 @@ const Create: React.FC = () => {
   };
 
   const handleArtifactFeedback = (artifactId: string) => {
-    // This is now handled by the ArtifactViewer component
-    // The feedback interface is integrated directly into the viewer
     console.log('Feedback requested for artifact:', artifactId);
   };
 
   const handleArtifactRegenerate = async (artifactId: string) => {
-    if (!user) return;
-    
-    try {
-      // Find the artifact to regenerate
-      const artifactToRegenerate = artifacts.find(a => a.id === artifactId);
-      if (!artifactToRegenerate) {
-        toast({
-          title: 'Error',
-          description: 'Artifact not found for regeneration.',
-          variant: 'destructive',
-        });
-        return;
-      }
+    // This will be handled by the ArtifactViewer component
+    console.log('Regenerate requested for artifact:', artifactId);
+  };
 
-      // Get updated rules for regeneration
-      const businessRules = await getRulesByScope(user.uid, 'company');
-      const ruleStrings = businessRules.map(rule => `${rule.type}: ${rule.value}`);
-      
-      // Generate new content
-      const content = await generateContent(
-        'Regenerate the previous content with updated rules and feedback',
-        'your business',
-        ruleStrings,
-        'content generation'
-      );
-      
-      const title = await generateTitle(content);
-      
-      // Update the artifact
-      await updateArtifact(artifactId, {
-        content,
-        title,
-        status: 'preview',
-        rulesApplied: businessRules,
-        updatedAt: new Date(),
-      });
-      
-      // Reload artifacts to show the updated one
-      const userArtifacts = await getArtifactsByBusiness(user.uid, 10);
-      setArtifacts(userArtifacts);
-      
-      // Find and select the updated artifact
-      const updatedArtifact = userArtifacts.find(a => a.id === artifactId);
-      if (updatedArtifact) {
-        setSelectedArtifact(updatedArtifact);
-      }
-      
-      toast({
-        title: 'Content Regenerated!',
-        description: 'Your content has been updated with the new rules.',
-      });
-      
-    } catch (error) {
-      console.error('Error regenerating artifact:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to regenerate content. Please try again.',
-        variant: 'destructive',
-      });
-    }
+  const handleArtifactSelect = (artifact: Artifact) => {
+    setSelectedArtifact(artifact);
+    setIsFullScreenOpen(true);
+  };
+
+  const handleFullScreenClose = () => {
+    setIsFullScreenOpen(false);
+    setSelectedArtifact(null);
   };
 
   // Show loading state while checking onboarding
@@ -196,8 +148,8 @@ const Create: React.FC = () => {
       <div className="border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         <div className="container flex h-14 items-center justify-between">
           <div className="flex items-center space-x-4">
-            <h1 className="text-lg font-semibold">AI Agent Platform</h1>
-            <Badge variant="secondary">MVP</Badge>
+            <h1 className="text-lg font-semibold">Create</h1>
+            <Badge variant="secondary">Dashboard</Badge>
           </div>
           <div className="flex items-center space-x-4">
             <span className="text-sm text-muted-foreground">
@@ -212,85 +164,68 @@ const Create: React.FC = () => {
 
       {/* Main Content */}
       <div className="container mx-auto p-6">
-        <div className="grid gap-6 lg:grid-cols-2">
-          {/* Left Column - Task Submission */}
-          <div className="space-y-6">
-            <TaskSubmission onTaskComplete={handleTaskComplete} />
-            
-            {/* Recent Work */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Recent Work</CardTitle>
-                <CardDescription>
-                  Your recently generated content
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {isLoadingArtifacts ? (
-                  <div className="text-center py-8 text-muted-foreground">
-                    <p>Loading recent work...</p>
-                  </div>
-                ) : artifacts.length === 0 ? (
-                  <div className="text-center py-8 text-muted-foreground">
-                    <p>No content generated yet</p>
-                    <p className="text-sm">Start by submitting a task above</p>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {artifacts.slice(0, 3).map((artifact) => (
-                      <div
-                        key={artifact.id}
-                        className="p-3 border rounded-lg cursor-pointer hover:bg-muted/50 transition-colors"
-                        onClick={() => setSelectedArtifact(artifact)}
-                      >
-                        <h4 className="font-medium text-sm">{artifact.title}</h4>
-                        <p className="text-xs text-muted-foreground mt-1">
-                          {new Date(artifact.createdAt).toLocaleDateString()}
-                        </p>
-                        <div className="flex items-center gap-2 mt-2">
-                          <Badge variant="outline" className="text-xs">
-                            {artifact.status}
+        <div className="space-y-6">
+          {/* Task Submission */}
+          <TaskSubmission onTaskComplete={handleTaskComplete} />
+          
+          {/* Recent Work */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Recent Work</CardTitle>
+              <CardDescription>
+                Your recently generated content
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {isLoadingArtifacts ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  <p>Loading recent work...</p>
+                </div>
+              ) : artifacts.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  <p>No content generated yet</p>
+                  <p className="text-sm">Start by submitting a task above</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {artifacts.slice(0, 3).map((artifact) => (
+                    <div
+                      key={artifact.id}
+                      className="p-3 border rounded-lg cursor-pointer hover:bg-muted/50 transition-colors"
+                      onClick={() => handleArtifactSelect(artifact)}
+                    >
+                      <h4 className="font-medium text-sm">{artifact.title}</h4>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        {new Date(artifact.createdAt).toLocaleDateString()}
+                      </p>
+                      <div className="flex items-center gap-2 mt-2">
+                        <Badge variant="outline" className="text-xs">
+                          {artifact.status}
+                        </Badge>
+                        {artifact.rulesApplied && artifact.rulesApplied.length > 0 && (
+                          <Badge variant="secondary" className="text-xs">
+                            {artifact.rulesApplied.length} rules applied
                           </Badge>
-                          {artifact.rulesApplied && artifact.rulesApplied.length > 0 && (
-                            <Badge variant="secondary" className="text-xs">
-                              {artifact.rulesApplied.length} rules applied
-                            </Badge>
-                          )}
-                        </div>
+                        )}
                       </div>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Right Column - Artifact Viewer */}
-          <div className="space-y-6">
-            {selectedArtifact ? (
-              <ArtifactViewer
-                artifact={selectedArtifact}
-                onFeedback={handleArtifactFeedback}
-                onRegenerate={handleArtifactRegenerate}
-              />
-            ) : (
-              <Card>
-                <CardHeader>
-                  <CardTitle>Content Preview</CardTitle>
-                  <CardDescription>
-                    Select a piece of content to view and edit
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-center py-12 text-muted-foreground">
-                    <p>No content selected</p>
-                    <p className="text-sm">Choose an item from Recent Work to view</p>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-          </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </div>
+
+        {/* Full Screen Viewer */}
+        {isFullScreenOpen && selectedArtifact && (
+          <SideBySideViewer
+            artifact={selectedArtifact}
+            isOpen={isFullScreenOpen}
+            onClose={handleFullScreenClose}
+            onFeedback={handleArtifactFeedback}
+            onRegenerate={handleArtifactRegenerate}
+          />
+        )}
       </div>
     </div>
   );

@@ -159,6 +159,75 @@ export const updateRule = async (id: string, updates: Partial<Rule>): Promise<vo
   });
 };
 
+// Conflict detection and resolution
+export const detectConflictingRules = async (
+  businessId: string,
+  newRule: Omit<Rule, 'id' | 'createdAt' | 'updatedAt'>,
+  scopeId?: string
+): Promise<Rule[]> => {
+  // Get existing rules of the same type and scope
+  const existingRules = await getRulesByScope(businessId, newRule.scope, scopeId);
+  
+  // Filter for potential conflicts based on rule type
+  const conflictingRules = existingRules.filter(existingRule => {
+    // Same type of rule (tone, spelling, style, format, other)
+    if (existingRule.type !== newRule.type) return false;
+    
+    // Different values indicate a potential conflict
+    if (existingRule.value !== newRule.value) return true;
+    
+    // Same value but different scope might also be a conflict
+    if (existingRule.scope !== newRule.scope) return true;
+    
+    return false;
+  });
+  
+  return conflictingRules;
+};
+
+export const resolveRuleConflict = async (
+  conflictResolution: 'replace' | 'apply-to-task-only' | 'cancel',
+  newRule: Omit<Rule, 'id' | 'createdAt' | 'updatedAt'>,
+  conflictingRule?: Rule
+): Promise<string | null> => {
+  try {
+    switch (conflictResolution) {
+      case 'replace': {
+        if (conflictingRule) {
+          // Update the existing rule with the new value
+          await updateRule(conflictingRule.id, {
+            value: newRule.value,
+            updatedAt: new Date()
+          });
+          return conflictingRule.id;
+        } else {
+          // Create new rule if no specific conflict
+          return await createRule(newRule);
+        }
+      }
+        
+      case 'apply-to-task-only': {
+        // Create a new rule with task scope only
+        const taskOnlyRule = {
+          ...newRule,
+          scope: 'task' as const,
+          taskId: newRule.taskId
+        };
+        return await createRule(taskOnlyRule);
+      }
+        
+      case 'cancel':
+        return null;
+        
+      default:
+        throw new Error('Invalid conflict resolution option');
+    }
+  } catch (error) {
+    console.error('Error resolving rule conflict:', error);
+    throw error;
+  }
+};
+
 // Task CRUD operations
 export const createTask = async (task: Omit<Task, 'id' | 'createdAt' | 'updatedAt'>): Promise<string> => {
   const docRef = await addDoc(collection(db, 'Tasks'), {
@@ -275,6 +344,46 @@ export const createLog = async (log: Omit<Log, 'id' | 'createdAt'>): Promise<str
     createdAt: serverTimestamp()
   });
   return docRef.id;
+};
+
+// Helper function to create logs with consistent structure
+export const logEvent = async (
+  userId: string,
+  component: string,
+  level: Log['level'],
+  message: string,
+  details?: Record<string, unknown>
+): Promise<void> => {
+  try {
+    await createLog({
+      userId,
+      component,
+      level,
+      message,
+      details
+    });
+  } catch (error) {
+    console.error('Failed to create log:', error);
+  }
+};
+
+// Helper function to create metrics for tracking user actions
+export const createUserMetric = async (
+  userId: string,
+  type: Metric['type'],
+  value: number = 1,
+  metadata?: Record<string, unknown>
+): Promise<void> => {
+  try {
+    await createMetric({
+      userId,
+      type,
+      value,
+      metadata
+    });
+  } catch (error) {
+    console.error('Failed to create metric:', error);
+  }
 };
 
 export const getLogsByUser = async (userId: string, limitCount: number = 50): Promise<Log[]> => {

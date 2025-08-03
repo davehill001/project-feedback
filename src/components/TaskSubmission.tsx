@@ -10,7 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/components/ui/use-toast';
-import { createTask, createArtifact, getAgentsByBusiness, getRulesByScope } from '@/lib/firestore';
+import { createTask, createArtifact, getAgentsByBusiness, getRulesByScope, logEvent, createUserMetric } from '@/lib/firestore';
 import { generateContent, generateTitle } from '@/lib/openrouter';
 import type { Agent, Rule } from '@/lib/types';
 
@@ -93,6 +93,19 @@ const TaskSubmission: React.FC<TaskSubmissionProps> = ({ onTaskComplete }) => {
     try {
       console.log('Submitting task:', { ...data, agentId: selectedAgentId });
       
+      // Log task submission
+      await logEvent(user.uid, 'TaskSubmission', 'info', 'Task submitted', {
+        taskDescription: data.description,
+        agentId: selectedAgentId,
+        taskLength: data.description.length
+      });
+      
+      // Create task metric
+      await createUserMetric(user.uid, 'task', 1, {
+        agentId: selectedAgentId,
+        taskLength: data.description.length
+      });
+      
       // Create the task
       const taskId = await createTask({
         title: data.description.substring(0, 100), // Use first 100 chars as title
@@ -135,8 +148,23 @@ const TaskSubmission: React.FC<TaskSubmissionProps> = ({ onTaskComplete }) => {
         // Generate title for the content
         title = await generateTitle(content);
         
+        // Log successful content generation
+        await logEvent(user.uid, 'TaskSubmission', 'info', 'Content generated successfully', {
+          taskId,
+          contentLength: content.length,
+          titleLength: title.length,
+          rulesApplied: businessRules.length
+        });
+        
       } catch (error) {
         console.error('AI generation error:', error);
+        
+        // Log AI generation error
+        await logEvent(user.uid, 'TaskSubmission', 'error', 'AI content generation failed', {
+          taskId,
+          error: error instanceof Error ? error.message : 'Unknown error',
+          retryCount
+        });
         
         // Retry logic for API timeouts
         if (retryCount < maxRetries) {
@@ -158,6 +186,12 @@ const TaskSubmission: React.FC<TaskSubmissionProps> = ({ onTaskComplete }) => {
           );
           
           title = await generateTitle(content);
+          
+          // Log successful retry
+          await logEvent(user.uid, 'TaskSubmission', 'info', 'Content generated on retry', {
+            taskId,
+            retryCount: retryCount + 1
+          });
         } else {
           throw new Error('Failed to generate content after multiple attempts. Please try again.');
         }
@@ -176,14 +210,28 @@ const TaskSubmission: React.FC<TaskSubmissionProps> = ({ onTaskComplete }) => {
       
       console.log('Artifact created with ID:', artifactId);
       
-      toast({
-        title: 'Content Generated!',
-        description: 'Your AI agent has created the content for you.',
+      // Log artifact creation
+      await logEvent(user.uid, 'TaskSubmission', 'info', 'Artifact created successfully', {
+        taskId,
+        artifactId,
+        status: 'preview'
       });
       
-      // Reset form and retry count
+      // Create artifact metric
+      await createUserMetric(user.uid, 'artifact', 1, {
+        taskId,
+        artifactId,
+        status: 'preview',
+        contentLength: content.length
+      });
+      
+      toast({
+        title: 'Content Generated!',
+        description: 'Your content has been created and is ready for review.',
+      });
+      
+      // Reset form
       reset();
-      setRetryCount(0);
       
       // Notify parent component
       if (onTaskComplete) {
@@ -192,9 +240,17 @@ const TaskSubmission: React.FC<TaskSubmissionProps> = ({ onTaskComplete }) => {
       
     } catch (error) {
       console.error('Error submitting task:', error);
+      
+      // Log error
+      await logEvent(user.uid, 'TaskSubmission', 'error', 'Task submission failed', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+        taskDescription: data.description,
+        agentId: selectedAgentId
+      });
+      
       toast({
         title: 'Error',
-        description: error instanceof Error ? error.message : 'Failed to generate content. Please try again.',
+        description: error instanceof Error ? error.message : 'Failed to submit task. Please try again.',
         variant: 'destructive',
       });
     } finally {

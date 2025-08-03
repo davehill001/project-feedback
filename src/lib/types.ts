@@ -115,6 +115,34 @@ export interface FeedbackParseResult {
   confidence: number;
 }
 
+// Conflict resolution types
+export interface RuleConflict {
+  existingRule: Rule;
+  newRule: Omit<Rule, 'id' | 'createdAt' | 'updatedAt'>;
+  conflictType: 'same-type-different-value' | 'same-value-different-scope' | 'scope-overlap';
+}
+
+export type ConflictResolution = 'replace' | 'apply-to-task-only' | 'cancel';
+
+export type RuleScope = 'task' | 'agent' | 'function' | 'company';
+
+// Enhanced feedback message types
+export interface FeedbackMessage {
+  id: string;
+  type: 'user' | 'assistant' | 'system';
+  content: string;
+  timestamp: Date;
+  parsedRule?: {
+    type: string;
+    value: string;
+    scope: RuleScope;
+    confidence: number;
+  };
+  conflicts?: RuleConflict[];
+  scopeSelection?: RuleScope;
+  conflictResolution?: ConflictResolution;
+}
+
 // UI Types
 export interface ToastMessage {
   id: string;

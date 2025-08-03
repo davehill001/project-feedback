@@ -67,6 +67,7 @@ const Login: React.FC = () => {
               <Input
                 id="email"
                 type="email"
+                autoComplete="email"
                 {...register('email')}
                 placeholder="Enter your email"
               />
@@ -79,6 +80,7 @@ const Login: React.FC = () => {
               <Input
                 id="password"
                 type="password"
+                autoComplete="current-password"
                 {...register('password')}
                 placeholder="Enter your password"
               />
