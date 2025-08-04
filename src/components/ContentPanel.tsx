@@ -35,12 +35,26 @@ const ContentPanel: React.FC<ContentPanelProps> = ({
 
   // Show update indicator when artifact is updated
   useEffect(() => {
+    console.log('ContentPanel: artifact.updatedAt changed', {
+      current: artifact.updatedAt,
+      previous: previousUpdatedAt.current,
+      isDifferent: previousUpdatedAt.current !== artifact.updatedAt
+    });
+    
     if (artifact.updatedAt && previousUpdatedAt.current !== artifact.updatedAt) {
+      console.log('ContentPanel: Showing success animation');
       setShowUpdateIndicator(true);
       setShowSuccessAnimation(true);
       
-      const timer = setTimeout(() => setShowUpdateIndicator(false), 3000);
-      const successTimer = setTimeout(() => setShowSuccessAnimation(false), 2000);
+      const timer = setTimeout(() => {
+        console.log('ContentPanel: Hiding update indicator');
+        setShowUpdateIndicator(false);
+      }, 3000);
+      
+      const successTimer = setTimeout(() => {
+        console.log('ContentPanel: Hiding success animation');
+        setShowSuccessAnimation(false);
+      }, 1000);
       
       // Update the ref to the current updatedAt
       previousUpdatedAt.current = artifact.updatedAt;

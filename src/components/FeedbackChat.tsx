@@ -615,11 +615,6 @@ ${artifact.content}`;
       
       setMessages(prev => [...prev, successMessage]);
 
-      toast({
-        title: 'Content Updated!',
-        description: 'Your regenerated content is now visible.',
-      });
-
       // Notify parent to refresh
       onRegenerate(artifact.id);
       
