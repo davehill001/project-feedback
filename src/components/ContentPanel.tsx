@@ -188,20 +188,20 @@ const ContentPanel: React.FC<ContentPanelProps> = ({
       />
       
       <div className="h-full flex flex-col">
-        {/* Content Header */}
-        <div className="flex items-center justify-between p-4 border-b bg-background flex-shrink-0 relative">
-          <div className="flex items-center gap-2">
-            <h3 className="text-lg font-semibold">{artifact.title}</h3>
-            <Badge 
-              variant="outline" 
-              className={`flex items-center gap-1 ${getStatusColor()}`}
-            >
-              {getStatusIcon()}
-              {artifact.status}
-            </Badge>
-          </div>
-          <div className="flex items-center gap-2">
-            {!isMobile && (
+        {/* Content Header - Only show on mobile or when standalone */}
+        {isMobile && (
+          <div className="flex items-center justify-between p-4 border-b bg-background flex-shrink-0 relative">
+            <div className="flex items-center gap-2">
+              <h3 className="text-lg font-semibold">{artifact.title}</h3>
+              <Badge 
+                variant="outline" 
+                className={`flex items-center gap-1 ${getStatusColor()}`}
+              >
+                {getStatusIcon()}
+                {artifact.status}
+              </Badge>
+            </div>
+            <div className="flex items-center gap-2">
               <Button
                 variant="outline"
                 size="sm"
@@ -209,17 +209,17 @@ const ContentPanel: React.FC<ContentPanelProps> = ({
               >
                 <ChevronLeft className="w-4 h-4" />
               </Button>
+            </div>
+            
+            {/* Update Indicator */}
+            {showUpdateIndicator && (
+              <div className="absolute top-2 right-2 bg-green-100 text-green-800 px-2 py-1 rounded text-xs flex items-center gap-1">
+                <CheckCircle className="w-3 h-3" />
+                Updated
+              </div>
             )}
           </div>
-          
-          {/* Update Indicator */}
-          {showUpdateIndicator && (
-            <div className="absolute top-2 right-2 bg-green-100 text-green-800 px-2 py-1 rounded text-xs flex items-center gap-1">
-              <CheckCircle className="w-3 h-3" />
-              Updated
-            </div>
-          )}
-        </div>
+        )}
 
         {/* Content Body - Scrollable */}
         <div className="flex-1 overflow-y-auto">
