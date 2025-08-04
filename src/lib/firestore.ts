@@ -171,7 +171,10 @@ export const getRulesByScope = async (
 };
 
 export const getAllRulesByBusiness = async (businessId: string): Promise<Rule[]> => {
-  console.log('Fetching all rules for business:', businessId);
+  // Only log in development
+  if (process.env.NODE_ENV === 'development') {
+    console.log('Fetching all rules for business:', businessId);
+  }
   
   const q = query(
     collection(db, 'Rules'),
@@ -179,19 +182,31 @@ export const getAllRulesByBusiness = async (businessId: string): Promise<Rule[]>
   );
   
   const querySnapshot = await getDocs(q);
-  console.log('Query snapshot size:', querySnapshot.size);
-  console.log('Query snapshot empty:', querySnapshot.empty);
+  
+  // Only log in development
+  if (process.env.NODE_ENV === 'development') {
+    console.log('Query snapshot size:', querySnapshot.size);
+    console.log('Query snapshot empty:', querySnapshot.empty);
+  }
   
   const rules = querySnapshot.docs.map(doc => {
     const data = doc.data();
-    console.log('Raw rule data:', { id: doc.id, ...data });
     const converted = convertTimestamps({ id: doc.id, ...data });
-    console.log('Converted rule data:', converted);
+    
+    // Only log in development
+    if (process.env.NODE_ENV === 'development') {
+      console.log('Raw rule data:', { id: doc.id, ...data });
+      console.log('Converted rule data:', converted);
+    }
+    
     return converted as unknown as Rule;
   });
   
-  console.log('Found rules in database:', rules.length, 'rules');
-  console.log('Rule details:', rules.map(r => ({ id: r.id, type: r.type, scope: r.scope, value: r.value, businessId: r.businessId })));
+  // Only log in development
+  if (process.env.NODE_ENV === 'development') {
+    console.log('Found rules in database:', rules.length, 'rules');
+    console.log('Rule details:', rules.map(r => ({ id: r.id, type: r.type, scope: r.scope, value: r.value, businessId: r.businessId })));
+  }
   
   return rules;
 };

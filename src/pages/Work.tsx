@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/lib/auth';
 import { useOnboarding } from '@/hooks/useOnboarding';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -91,47 +91,38 @@ const Work: React.FC = () => {
     }
   }, [sortBy, artifacts, searchResults, hasSearched]);
 
-  const handleArtifactFeedback = (artifactId: string) => {
+  const handleArtifactFeedback = useCallback((artifactId: string) => {
     console.log('Feedback requested for artifact:', artifactId);
-  };
+  }, []);
 
-  const handleArtifactRegenerate = async (artifactId: string) => {
+  const handleArtifactRegenerate = useCallback(async (artifactId: string) => {
     try {
       // Show loading state
-      setIsLoadingArtifacts(true);
-      
-      // Fetch updated artifact
+      toast({
+        title: 'Regenerating...',
+        description: 'Please wait while we regenerate your content.',
+      });
+
+      // Get the latest artifact data
       const updatedArtifact = await getArtifact(artifactId);
-      
       if (updatedArtifact) {
-        // Update selected artifact
         setSelectedArtifact(updatedArtifact);
-        
-        // Update artifacts list
-        setArtifacts(prev => 
-          prev.map(artifact => 
-            artifact.id === artifactId ? updatedArtifact : artifact
-          )
-        );
-        
         toast({
-          title: 'Content Updated!',
-          description: 'Your regenerated content is now visible.',
+          title: 'Success',
+          description: 'Content has been regenerated successfully.',
         });
       }
     } catch (error) {
-      console.error('Error refreshing artifact:', error);
+      console.error('Error regenerating artifact:', error);
       toast({
         title: 'Error',
-        description: 'Failed to refresh content. Please try again.',
+        description: 'Failed to regenerate content. Please try again.',
         variant: 'destructive',
       });
-    } finally {
-      setIsLoadingArtifacts(false);
     }
-  };
+  }, [toast]);
 
-  const handleArtifactUpdate = (updatedArtifact: Artifact) => {
+  const handleArtifactUpdate = useCallback((updatedArtifact: Artifact) => {
     // Update selected artifact if it's the one being viewed
     if (selectedArtifact?.id === updatedArtifact.id) {
       setSelectedArtifact(updatedArtifact);
@@ -143,17 +134,17 @@ const Work: React.FC = () => {
         artifact.id === updatedArtifact.id ? updatedArtifact : artifact
       )
     );
-  };
+  }, [selectedArtifact]);
 
-  const handleArtifactSelect = (artifact: Artifact) => {
+  const handleArtifactSelect = useCallback((artifact: Artifact) => {
     setSelectedArtifact(artifact);
     setIsFullScreenOpen(true);
-  };
+  }, []);
 
-  const handleFullScreenClose = () => {
+  const handleFullScreenClose = useCallback(() => {
     setIsFullScreenOpen(false);
     setSelectedArtifact(null);
-  };
+  }, []);
 
   // Show loading state while checking onboarding
   if (isLoading) {

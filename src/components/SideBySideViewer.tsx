@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { X, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -28,6 +28,7 @@ const SideBySideViewer: React.FC<SideBySideViewerProps> = ({
   const [isContentCollapsed, setIsContentCollapsed] = useState(false);
   const [isFeedbackCollapsed, setIsFeedbackCollapsed] = useState(false);
   const [activeTab, setActiveTab] = useState<'content' | 'feedback'>('content');
+  const currentArtifactId = useRef<string | null>(null);
 
   // Keyboard shortcuts
   useKeyboardShortcuts({
@@ -49,6 +50,15 @@ const SideBySideViewer: React.FC<SideBySideViewerProps> = ({
   useEffect(() => {
     if (!artifact?.id || !isOpen) return;
     
+    // Prevent setting up multiple listeners for the same artifact
+    if (currentArtifactId.current === artifact.id) {
+      console.log('Listener already exists for artifact:', artifact.id);
+      return;
+    }
+    
+    console.log('Setting up artifact listener for:', artifact.id);
+    currentArtifactId.current = artifact.id;
+    
     const unsubscribe = subscribeToArtifact(
       artifact.id,
       (updatedArtifact) => {
@@ -60,8 +70,12 @@ const SideBySideViewer: React.FC<SideBySideViewerProps> = ({
       }
     );
     
-    return () => unsubscribe();
-  }, [artifact?.id, isOpen, onArtifactUpdate]);
+    return () => {
+      console.log('Cleaning up artifact listener for:', artifact.id);
+      currentArtifactId.current = null;
+      unsubscribe();
+    };
+  }, [artifact?.id, isOpen]); // Removed onArtifactUpdate from dependencies since it's now memoized
 
   // Auto-scroll to content and switch to content tab on mobile when artifact is updated
   useEffect(() => {

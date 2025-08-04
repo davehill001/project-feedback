@@ -32,8 +32,11 @@ export const getAggregatedRules = async (
     const { getAllRulesByBusiness } = await import('./firestore');
     const businessRules = await getAllRulesByBusiness(businessId);
     
-    console.log('All business rules:', businessRules.length, 'rules');
-    console.log('Rule details:', businessRules.map(r => ({ id: r.id, type: r.type, scope: r.scope, value: r.value, agentId: r.agentId, taskId: r.taskId, topicId: r.topicId })));
+    // Only log in development
+    if (process.env.NODE_ENV === 'development') {
+      console.log('All business rules:', businessRules.length, 'rules');
+      console.log('Rule details:', businessRules.map(r => ({ id: r.id, type: r.type, scope: r.scope, value: r.value, agentId: r.agentId, taskId: r.taskId, topicId: r.topicId })));
+    }
     
     // Filter rules by scope locally
     const companyRules = businessRules.filter(rule => rule.scope === 'company');
@@ -46,21 +49,32 @@ export const getAggregatedRules = async (
     if (taskDescription) {
       const { extractTopicsFromTask, getTopicRules } = await import('./topicDetection');
       const topics = extractTopicsFromTask(taskDescription);
-      console.log('Extracted topics from task description:', topics);
+      
+      // Only log in development
+      if (process.env.NODE_ENV === 'development') {
+        console.log('Extracted topics from task description:', topics);
+      }
       
       if (topics.length > 0) {
         topicRules = await getTopicRules(businessId, agentId, topics);
-        console.log('Found topic rules:', topicRules.length, 'rules');
+        
+        // Only log in development
+        if (process.env.NODE_ENV === 'development') {
+          console.log('Found topic rules:', topicRules.length, 'rules');
+        }
       }
     }
     
-    console.log('Filtered rules by scope:', {
-      company: companyRules.length,
-      function: functionRules.length,
-      agent: agentRules.length,
-      task: taskRules.length,
-      topic: topicRules.length
-    });
+    // Only log in development
+    if (process.env.NODE_ENV === 'development') {
+      console.log('Filtered rules by scope:', {
+        company: companyRules.length,
+        function: functionRules.length,
+        agent: agentRules.length,
+        task: taskRules.length,
+        topic: topicRules.length
+      });
+    }
     
     // Combine all rules
     allRules.push(...companyRules, ...functionRules, ...agentRules, ...taskRules, ...topicRules);
@@ -68,8 +82,11 @@ export const getAggregatedRules = async (
     // Resolve conflicts by scope priority
     const { appliedRules, detectedConflicts } = resolveRuleConflicts(allRules);
     
-    console.log('Final applied rules:', appliedRules.length, 'rules');
-    console.log('Applied rule details:', appliedRules.map(r => ({ type: r.type, scope: r.scope, value: r.value })));
+    // Only log in development
+    if (process.env.NODE_ENV === 'development') {
+      console.log('Final applied rules:', appliedRules.length, 'rules');
+      console.log('Applied rule details:', appliedRules.map(r => ({ type: r.type, scope: r.scope, value: r.value })));
+    }
     
     return {
       rules: allRules,

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useAuth } from '@/lib/auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useToast } from '@/hooks/use-toast';
+import { useDebounce } from '@/hooks/useDebounce';
 import { 
   createRule, 
   updateArtifact, 
@@ -51,7 +52,7 @@ interface FeedbackChatProps {
   onToggleCollapse?: () => void; // New prop for collapse toggle
 }
 
-const FeedbackChat: React.FC<FeedbackChatProps> = ({ 
+const FeedbackChat: React.FC<FeedbackChatProps> = React.memo(({ 
   artifact, 
   onClose, 
   onRegenerate,
@@ -70,6 +71,20 @@ const FeedbackChat: React.FC<FeedbackChatProps> = ({
   const [selectedTopic, setSelectedTopic] = useState<string>('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
+
+  // Debounce artifact properties to prevent rapid API calls
+  const debouncedBusinessId = useDebounce(artifact?.businessId, 500);
+  const debouncedAgentId = useDebounce(artifact?.agentId, 500);
+  const debouncedTaskId = useDebounce(artifact?.taskId, 500);
+  const debouncedArtifactId = useDebounce(artifact?.id, 500);
+
+  // Memoize artifact properties to prevent unnecessary re-renders
+  const artifactKey = useMemo(() => {
+    return `${artifact?.businessId}-${artifact?.agentId}-${artifact?.taskId}`;
+  }, [artifact?.businessId, artifact?.agentId, artifact?.taskId]);
+
+  // Check if component should be active (not collapsed and visible)
+  const isComponentActive = !isCollapsed && artifact;
 
   const {
     register,
@@ -96,40 +111,55 @@ const FeedbackChat: React.FC<FeedbackChatProps> = ({
 
   // Load applied rules when artifact changes
   useEffect(() => {
+    let isMounted = true;
+    
     const loadAppliedRules = async () => {
-      if (!user || !artifact) return;
+      if (!user || !debouncedBusinessId || !debouncedAgentId || !isComponentActive) return;
       
       try {
         const { appliedRules, conflicts } = await getAggregatedRules(
-          artifact.businessId, 
-          artifact.agentId, 
-          artifact.taskId,
+          debouncedBusinessId, 
+          debouncedAgentId, 
+          debouncedTaskId,
           null // No task description available for display rules
         );
         
-        // Update applied rules summary
-        setAppliedRules(getRulesSummary(appliedRules));
-        
-        // Update conflict messages
-        const conflictMessages = conflicts.map(conflict => conflict.message);
-        setRuleConflicts(conflictMessages);
+        // Only update state if component is still mounted
+        if (isMounted) {
+          // Update applied rules summary
+          setAppliedRules(getRulesSummary(appliedRules));
+          
+          // Update conflict messages
+          const conflictMessages = conflicts.map(conflict => conflict.message);
+          setRuleConflicts(conflictMessages);
+        }
         
       } catch (error) {
-        console.error('Error loading applied rules:', error);
-        setAppliedRules('Error loading rules');
-        setRuleConflicts([]);
+        if (isMounted) {
+          console.error('Error loading applied rules:', error);
+          setAppliedRules('Error loading rules');
+          setRuleConflicts([]);
+        }
       }
     };
 
-    loadAppliedRules();
-  }, [user, artifact]);
+    // Only load rules if we have the necessary artifact properties and component is active
+    if (debouncedBusinessId && debouncedAgentId && isComponentActive) {
+      loadAppliedRules();
+    }
+    
+    // Cleanup function
+    return () => {
+      isMounted = false;
+    };
+  }, [user, debouncedBusinessId, debouncedAgentId, debouncedTaskId, isComponentActive, artifactKey]); // Use debounced values and component state
 
   // Initialize chat with welcome message
   useEffect(() => {
-    if (messages.length === 0) {
+    if (messages.length === 0 && debouncedArtifactId) {
       initializeNewChat();
     }
-  }, [artifact.id]);
+  }, [debouncedArtifactId]); // Use debounced artifact ID
 
   const initializeNewChat = () => {
     // Try to load existing chat session first
@@ -889,6 +919,6 @@ ${artifact.content}`;
       </CardContent>
     </Card>
   );
-};
+});
 
 export default FeedbackChat; 
