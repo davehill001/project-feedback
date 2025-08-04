@@ -18,8 +18,7 @@ import {
 import { 
   parseFeedback, 
   generateClarificationPrompt, 
-  generateContent, 
-  generateTitle 
+  generateContent
 } from '@/lib/openrouter';
 import { getAggregatedRules, rulesToStrings, getRulesSummary } from '@/lib/ruleAggregation';
 import { 
@@ -530,6 +529,9 @@ What would you like to change?`,
         // Continue with regeneration even if version saving fails
       }
       
+      // Add a small delay to ensure the newly created rule is available in the database
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      
       // Get aggregated rules for regeneration
       const { appliedRules, conflicts } = await getAggregatedRules(
         artifact.businessId, 
@@ -539,9 +541,15 @@ What would you like to change?`,
       
       console.log('Regenerating with rules:', appliedRules);
       console.log('Rule conflicts:', conflicts);
+      console.log('Artifact details:', {
+        businessId: artifact.businessId,
+        agentId: artifact.agentId,
+        taskId: artifact.taskId
+      });
       
       // Generate new content based on the existing content
       const ruleStrings = rulesToStrings(appliedRules);
+      console.log('Rule strings for generation:', ruleStrings);
       
       // Check if we have actual content to regenerate or if it's placeholder text
       const hasRealContent = artifact.content && 
@@ -579,7 +587,9 @@ ${artifact.content}`;
         );
       }
 
-      const title = await generateTitle(content, user.uid);
+      // Extract title from the generated content instead of generating separately
+      const titleMatch = content.match(/^#\s+(.+)$/m);
+      const title = titleMatch ? titleMatch[1].trim() : 'Untitled';
 
       // Update the artifact with version tracking and rules applied
       await updateArtifact(artifact.id, {
