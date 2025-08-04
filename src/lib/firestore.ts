@@ -26,7 +26,8 @@ import type {
   Log, 
   Metric, 
   Settings,
-  ArtifactVersion
+  ArtifactVersion,
+  Topic
 } from './types';
 
 // Helper function to convert Firestore timestamps to Date objects
@@ -596,4 +597,66 @@ export const updateSettings = async (userId: string, updates: Partial<Settings>)
       updatedAt: serverTimestamp()
     });
   }
+};
+
+// Topic CRUD operations
+export const createTopic = async (topic: Omit<Topic, 'id' | 'createdAt' | 'updatedAt'>): Promise<string> => {
+  const docRef = await addDoc(collection(db, 'Topics'), {
+    ...topic,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  });
+  return docRef.id;
+};
+
+export const getTopic = async (id: string): Promise<Topic | null> => {
+  const docRef = doc(db, 'Topics', id);
+  const docSnap = await getDoc(docRef);
+  
+  if (docSnap.exists()) {
+    return convertTimestamps({ id: docSnap.id, ...docSnap.data() }) as unknown as Topic;
+  }
+  return null;
+};
+
+export const getTopicsByBusiness = async (businessId: string): Promise<Topic[]> => {
+  const q = query(
+    collection(db, 'Topics'),
+    where('businessId', '==', businessId),
+    orderBy('name', 'asc')
+  );
+  
+  const querySnapshot = await getDocs(q);
+  return querySnapshot.docs.map(doc => 
+    convertTimestamps({ id: doc.id, ...doc.data() }) as unknown as Topic
+  );
+};
+
+export const getTopicByName = async (businessId: string, name: string): Promise<Topic | null> => {
+  const q = query(
+    collection(db, 'Topics'),
+    where('businessId', '==', businessId),
+    where('name', '==', name.toLowerCase())
+  );
+  
+  const querySnapshot = await getDocs(q);
+  
+  if (!querySnapshot.empty) {
+    const doc = querySnapshot.docs[0];
+    return convertTimestamps({ id: doc.id, ...doc.data() }) as unknown as Topic;
+  }
+  return null;
+};
+
+export const updateTopic = async (id: string, updates: Partial<Topic>): Promise<void> => {
+  const docRef = doc(db, 'Topics', id);
+  await updateDoc(docRef, {
+    ...updates,
+    updatedAt: serverTimestamp()
+  });
+};
+
+export const deleteTopic = async (id: string): Promise<void> => {
+  const docRef = doc(db, 'Topics', id);
+  await deleteDoc(docRef);
 }; 

@@ -16,12 +16,13 @@ export interface AggregatedRuleConflict {
 
 /**
  * Get aggregated rules from all scopes following the hierarchy:
- * task > agent > function > company
+ * task > agent > function > company > topic (when applicable)
  */
 export const getAggregatedRules = async (
   businessId: string, 
   agentId: string, 
-  taskId?: string
+  taskId?: string,
+  taskDescription?: string
 ): Promise<AggregatedRulesResult> => {
   const allRules: Rule[] = [];
   const conflicts: AggregatedRuleConflict[] = [];
@@ -32,7 +33,7 @@ export const getAggregatedRules = async (
     const businessRules = await getAllRulesByBusiness(businessId);
     
     console.log('All business rules:', businessRules.length, 'rules');
-    console.log('Rule details:', businessRules.map(r => ({ id: r.id, type: r.type, scope: r.scope, value: r.value, agentId: r.agentId, taskId: r.taskId })));
+    console.log('Rule details:', businessRules.map(r => ({ id: r.id, type: r.type, scope: r.scope, value: r.value, agentId: r.agentId, taskId: r.taskId, topicId: r.topicId })));
     
     // Filter rules by scope locally
     const companyRules = businessRules.filter(rule => rule.scope === 'company');
@@ -40,15 +41,29 @@ export const getAggregatedRules = async (
     const agentRules = businessRules.filter(rule => rule.scope === 'agent' && rule.agentId === agentId);
     const taskRules = taskId ? businessRules.filter(rule => rule.scope === 'task' && rule.taskId === taskId) : [];
     
+    // Get topic rules if task description is provided
+    let topicRules: Rule[] = [];
+    if (taskDescription) {
+      const { extractTopicsFromTask, getTopicRules } = await import('./topicDetection');
+      const topics = extractTopicsFromTask(taskDescription);
+      console.log('Extracted topics from task description:', topics);
+      
+      if (topics.length > 0) {
+        topicRules = await getTopicRules(businessId, agentId, topics);
+        console.log('Found topic rules:', topicRules.length, 'rules');
+      }
+    }
+    
     console.log('Filtered rules by scope:', {
       company: companyRules.length,
       function: functionRules.length,
       agent: agentRules.length,
-      task: taskRules.length
+      task: taskRules.length,
+      topic: topicRules.length
     });
     
     // Combine all rules
-    allRules.push(...companyRules, ...functionRules, ...agentRules, ...taskRules);
+    allRules.push(...companyRules, ...functionRules, ...agentRules, ...taskRules, ...topicRules);
     
     // Resolve conflicts by scope priority
     const { appliedRules, detectedConflicts } = resolveRuleConflicts(allRules);
@@ -81,7 +96,7 @@ const resolveRuleConflicts = (rules: Rule[]): { appliedRules: Rule[], detectedCo
   const conflicts: AggregatedRuleConflict[] = [];
   
   // Define scope priority (higher index = higher priority)
-  const scopePriority = ['company', 'function', 'agent', 'task'];
+  const scopePriority = ['company', 'function', 'agent', 'topic', 'task'];
   
   // Process rules in priority order
   scopePriority.forEach(scope => {
@@ -137,6 +152,9 @@ export const validateRule = (rule: Omit<Rule, 'id' | 'createdAt' | 'updatedAt'>)
   if (rule.scope === 'function' && !rule.functionId) {
     errors.push('Function ID is required for function-scoped rules');
   }
+  if (rule.scope === 'topic' && !rule.topicId) {
+    errors.push('Topic ID is required for topic-scoped rules');
+  }
   
   // Validate rule types
   const validTypes = ['tone', 'spelling', 'style', 'format', 'other'];
@@ -145,7 +163,7 @@ export const validateRule = (rule: Omit<Rule, 'id' | 'createdAt' | 'updatedAt'>)
   }
   
   // Validate rule scopes
-  const validScopes = ['task', 'agent', 'function', 'company'];
+  const validScopes = ['task', 'agent', 'function', 'company', 'topic'];
   if (!validScopes.includes(rule.scope)) {
     errors.push(`Invalid rule scope. Must be one of: ${validScopes.join(', ')}`);
   }
@@ -190,9 +208,10 @@ export const detectPotentialConflicts = async (
   businessId: string,
   newRule: Omit<Rule, 'id' | 'createdAt' | 'updatedAt'>,
   agentId: string,
-  taskId?: string
+  taskId?: string,
+  taskDescription?: string
 ): Promise<AggregatedRuleConflict[]> => {
-  const { rules } = await getAggregatedRules(businessId, agentId, taskId);
+  const { rules } = await getAggregatedRules(businessId, agentId, taskId, taskDescription);
   const conflicts: AggregatedRuleConflict[] = [];
   
   // Find existing rules of the same type

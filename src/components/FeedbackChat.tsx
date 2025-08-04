@@ -101,7 +101,8 @@ const FeedbackChat: React.FC<FeedbackChatProps> = ({
         const { appliedRules, conflicts } = await getAggregatedRules(
           artifact.businessId, 
           artifact.agentId, 
-          artifact.taskId
+          artifact.taskId,
+          null // No task description available for display rules
         );
         
         // Update applied rules summary
@@ -536,7 +537,8 @@ What would you like to change?`,
       const { appliedRules, conflicts } = await getAggregatedRules(
         artifact.businessId, 
         artifact.agentId, 
-        artifact.taskId
+        artifact.taskId,
+        null // No task description available for regeneration
       );
       
       console.log('Regenerating with rules:', appliedRules);

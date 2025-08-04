@@ -1,23 +1,29 @@
-import React, { useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/lib/auth';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Textarea } from '@/components/ui/textarea';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useToast } from '@/components/ui/use-toast';
-import { createTask, createArtifact, getAgentsByBusiness, getRulesByScope, logEvent, createUserMetric } from '@/lib/firestore';
-import { generateContent, generateTitle } from '@/lib/openrouter';
-import type { Agent, Rule } from '@/lib/types';
+import { useToast } from '@/hooks/use-toast';
+import { 
+  createTask, 
+  createArtifact, 
+  getAgentsByBusiness, 
+  logEvent, 
+  createUserMetric
+} from '@/lib/firestore';
+import { generateContent } from '@/lib/openrouter';
+import { getAggregatedRules, rulesToStrings, getRulesSummary } from '@/lib/ruleAggregation';
+import { Agent, Artifact } from '@/lib/types';
+import { z } from 'zod';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 
 const taskSchema = z.object({
-  description: z.string()
-    .min(10, 'Please provide a more detailed task description (at least 10 characters)')
-    .max(200, 'Task description is too long (maximum 200 characters)'),
+  description: z.string().min(1, 'Task description is required').max(500, 'Task description is too long'),
 });
 
 type TaskForm = z.infer<typeof taskSchema>;
@@ -29,38 +35,36 @@ interface TaskSubmissionProps {
 const TaskSubmission: React.FC<TaskSubmissionProps> = ({ onTaskComplete }) => {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [isLoading, setIsLoading] = useState(false);
   const [agents, setAgents] = useState<Agent[]>([]);
-  const [isLoadingAgents, setIsLoadingAgents] = useState(true);
   const [selectedAgentId, setSelectedAgentId] = useState<string>('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
-  const maxRetries = 3;
+  const [appliedRules, setAppliedRules] = useState<string>('');
+  const [ruleConflicts, setRuleConflicts] = useState<string[]>([]);
+
+  const maxRetries = 2;
 
   const {
     register,
     handleSubmit,
     formState: { errors },
-    reset,
-    watch,
+    reset
   } = useForm<TaskForm>({
-    resolver: zodResolver(taskSchema),
+    resolver: zodResolver(taskSchema)
   });
 
-  const description = watch('description');
-
   // Load agents on component mount
-  React.useEffect(() => {
+  useEffect(() => {
     const loadAgents = async () => {
       if (!user) return;
       
       try {
-        setIsLoadingAgents(true);
-        const userAgents = await getAgentsByBusiness(user.uid);
-        setAgents(userAgents);
+        const agentsList = await getAgentsByBusiness(user.uid);
+        setAgents(agentsList);
         
-        // Auto-select first agent if available
-        if (userAgents.length > 0 && !selectedAgentId) {
-          setSelectedAgentId(userAgents[0].id);
+        // Select the first agent by default
+        if (agentsList.length > 0 && !selectedAgentId) {
+          setSelectedAgentId(agentsList[0].id);
         }
       } catch (error) {
         console.error('Error loading agents:', error);
@@ -69,91 +73,93 @@ const TaskSubmission: React.FC<TaskSubmissionProps> = ({ onTaskComplete }) => {
           description: 'Failed to load agents. Please try again.',
           variant: 'destructive',
         });
-      } finally {
-        setIsLoadingAgents(false);
       }
     };
 
     loadAgents();
-  }, [user, toast, selectedAgentId]);
+  }, [user, selectedAgentId, toast]);
+
+  // Load and display applied rules when agent changes
+  useEffect(() => {
+    const loadAppliedRules = async () => {
+      if (!user || !selectedAgentId) return;
+      
+      try {
+        const { appliedRules, conflicts } = await getAggregatedRules(user.uid, selectedAgentId, null, null);
+        
+        // Update applied rules summary
+        setAppliedRules(getRulesSummary(appliedRules));
+        
+        // Update conflict messages
+        const conflictMessages = conflicts.map(conflict => conflict.message);
+        setRuleConflicts(conflictMessages);
+        
+      } catch (error) {
+        console.error('Error loading applied rules:', error);
+        setAppliedRules('Error loading rules');
+        setRuleConflicts([]);
+      }
+    };
+
+    loadAppliedRules();
+  }, [user, selectedAgentId]);
 
   const onSubmit = async (data: TaskForm) => {
-    if (!user || !selectedAgentId) {
-      toast({
-        title: 'Error',
-        description: 'Please select an agent to continue.',
-        variant: 'destructive',
-      });
-      return;
-    }
-    
-    setIsLoading(true);
+    if (!user || !selectedAgentId) return;
+
+    setIsSubmitting(true);
     setRetryCount(0);
-    
+
     try {
-      console.log('Submitting task:', { ...data, agentId: selectedAgentId });
-      
-      // Log task submission
-      await logEvent(user.uid, 'TaskSubmission', 'info', 'Task submitted', {
-        taskDescription: data.description,
-        agentId: selectedAgentId,
-        taskLength: data.description.length
-      });
-      
-      // Create task metric
-      await createUserMetric(user.uid, 'task', 1, {
-        agentId: selectedAgentId,
-        taskLength: data.description.length
-      });
-      
-      // Create the task
-      const taskId = await createTask({
-        title: data.description.substring(0, 100), // Use first 100 chars as title
-        description: data.description,
-        businessId: user.uid,
-        agentId: selectedAgentId,
-        status: 'processing',
-      });
-      
-      console.log('Task created with ID:', taskId);
-      
       // Get the selected agent
       const selectedAgent = agents.find(agent => agent.id === selectedAgentId);
       if (!selectedAgent) {
         throw new Error('Selected agent not found');
       }
       
-      // Get business rules for content generation
-      const businessRules = await getRulesByScope(user.uid, 'company');
-      console.log('Business rules:', businessRules);
+      // Get applied rules for this task
+      const { appliedRules, conflicts } = await getAggregatedRules(
+        user.uid, 
+        selectedAgentId, 
+        null, // No specific task ID for new tasks
+        data.description // Pass task description for topic detection
+      );
       
-      // Prepare rules for AI generation
-      const ruleStrings = businessRules.map(rule => `${rule.type}: ${rule.value}`);
+      console.log('Applied rules:', appliedRules);
+      console.log('Rule conflicts:', conflicts);
       
-      // Generate content using OpenRouter with retry logic
+      // Convert rules to strings for the AI
+      const ruleStrings = rulesToStrings(appliedRules);
+      
+      // Generate content using AI with retry logic
       console.log('Generating content with AI...');
       let content: string;
       let title: string;
       
       try {
+        // Generate content using AI
         content = await generateContent(
           data.description,
-          'your business', // We'll get this from business context later
+          'your business',
           ruleStrings,
-          selectedAgent.role
+          selectedAgent.role,
+          'FAST',
+          user.uid
         );
         
         console.log('Content generated successfully');
         
-        // Generate title for the content
-        title = await generateTitle(content);
+        // Extract title from the generated content instead of generating separately
+        const titleMatch = content.match(/^#\s+(.+)$/m);
+        title = titleMatch ? titleMatch[1].trim() : 'Untitled';
         
         // Log successful content generation
         await logEvent(user.uid, 'TaskSubmission', 'info', 'Content generated successfully', {
-          taskId,
+          taskId: data.description.substring(0, 50),
           contentLength: content.length,
           titleLength: title.length,
-          rulesApplied: businessRules.length
+          rulesApplied: appliedRules.length,
+          ruleConflicts: conflicts.length
         });
         
       } catch (error) {
@@ -161,7 +167,7 @@ const TaskSubmission: React.FC<TaskSubmissionProps> = ({ onTaskComplete }) => {
         
         // Log AI generation error
         await logEvent(user.uid, 'TaskSubmission', 'error', 'AI content generation failed', {
-          taskId,
+          taskId: data.description.substring(0, 50),
           error: error instanceof Error ? error.message : 'Unknown error',
           retryCount
         });
@@ -182,20 +188,33 @@ const TaskSubmission: React.FC<TaskSubmissionProps> = ({ onTaskComplete }) => {
             data.description,
             'your business',
             ruleStrings,
-            selectedAgent.role
+            selectedAgent.role,
+            'FAST',
+            user.uid
           );
           
-          title = await generateTitle(content);
+          // Extract title from the generated content instead of generating separately
+          const titleMatch = content.match(/^#\s+(.+)$/m);
+          title = titleMatch ? titleMatch[1].trim() : 'Untitled';
           
           // Log successful retry
           await logEvent(user.uid, 'TaskSubmission', 'info', 'Content generated on retry', {
-            taskId,
+            taskId: data.description.substring(0, 50),
             retryCount: retryCount + 1
           });
         } else {
           throw new Error('Failed to generate content after multiple attempts. Please try again.');
         }
       }
+      
+      // Create the task
+      const taskId = await createTask({
+        title: title,
+        description: data.description,
+        businessId: user.uid,
+        agentId: selectedAgentId,
+        status: 'completed',
+      });
       
       // Create the artifact
       const artifactId = await createArtifact({
@@ -205,7 +224,7 @@ const TaskSubmission: React.FC<TaskSubmissionProps> = ({ onTaskComplete }) => {
         businessId: user.uid,
         agentId: selectedAgentId,
         status: 'preview',
-        rulesApplied: businessRules,
+        rulesApplied: appliedRules,
       });
       
       console.log('Artifact created with ID:', artifactId);
@@ -227,7 +246,7 @@ const TaskSubmission: React.FC<TaskSubmissionProps> = ({ onTaskComplete }) => {
       
       toast({
         title: 'Content Generated!',
-        description: 'Your content has been created and is ready for review.',
+        description: 'Your content has been created successfully.',
       });
       
       // Reset form
@@ -240,21 +259,13 @@ const TaskSubmission: React.FC<TaskSubmissionProps> = ({ onTaskComplete }) => {
       
     } catch (error) {
       console.error('Error submitting task:', error);
-      
-      // Log error
-      await logEvent(user.uid, 'TaskSubmission', 'error', 'Task submission failed', {
-        error: error instanceof Error ? error.message : 'Unknown error',
-        taskDescription: data.description,
-        agentId: selectedAgentId
-      });
-      
       toast({
         title: 'Error',
         description: error instanceof Error ? error.message : 'Failed to submit task. Please try again.',
         variant: 'destructive',
       });
     } finally {
-      setIsLoading(false);
+      setIsSubmitting(false);
     }
   };
 
@@ -263,98 +274,79 @@ const TaskSubmission: React.FC<TaskSubmissionProps> = ({ onTaskComplete }) => {
   };
 
   return (
-    <Card>
+    <Card className="w-full">
       <CardHeader>
-        <CardTitle>Create Content</CardTitle>
-        <CardDescription>
-          Submit a task for your AI agent to generate content
-        </CardDescription>
+        <CardTitle className="flex items-center gap-2">
+          <span>Create Content</span>
+          {appliedRules && (
+            <Badge variant="secondary" className="text-xs">
+              {appliedRules}
+            </Badge>
+          )}
+        </CardTitle>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          {/* Agent Selection Tabs */}
+          {/* Agent Selection */}
           <div className="space-y-2">
-            <Label>Select Agent</Label>
-            {isLoadingAgents ? (
-              <div className="p-4 text-center text-muted-foreground">
-                <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-2"></div>
-                Loading agents...
-              </div>
-            ) : agents.length === 0 ? (
-              <div className="p-4 text-center text-muted-foreground border rounded-md">
-                <p>No agents found. Please complete onboarding first.</p>
-              </div>
-            ) : (
-              <Tabs value={selectedAgentId} onValueChange={handleAgentSelect} className="w-full">
-                <TabsList className="grid w-full grid-cols-2 lg:grid-cols-3">
-                  {agents.map((agent) => (
-                    <TabsTrigger 
-                      key={agent.id} 
-                      value={agent.id}
-                      className="text-xs"
-                      disabled={isLoading}
-                    >
-                      {agent.name}
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
+            <Label htmlFor="agent">Select Agent</Label>
+            <Tabs value={selectedAgentId} onValueChange={handleAgentSelect} className="w-full">
+              <TabsList className="grid w-full grid-cols-2">
                 {agents.map((agent) => (
-                  <TabsContent key={agent.id} value={agent.id} className="mt-2">
-                    <div className="p-3 bg-muted/50 rounded-md">
-                      <p className="text-sm font-medium">{agent.name}</p>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        {agent.role}
-                      </p>
-                    </div>
-                  </TabsContent>
+                  <TabsTrigger key={agent.id} value={agent.id} className="text-sm">
+                    {agent.name}
+                  </TabsTrigger>
                 ))}
-              </Tabs>
-            )}
+              </TabsList>
+            </Tabs>
           </div>
-          
+
           {/* Task Description */}
           <div className="space-y-2">
-            <Label htmlFor="description">What would you like to create?</Label>
+            <Label htmlFor="description">Task Description</Label>
             <Textarea
               id="description"
+              placeholder="Describe what content you want to create (e.g., 'Write a 500-word blog post about eco-friendly packaging')"
               {...register('description')}
-              placeholder="e.g., Write a 500-word blog post about sustainable fashion trends for 2024..."
-              rows={3}
-              disabled={isLoading}
-              maxLength={200}
+              className="min-h-[100px]"
             />
-            <div className="flex justify-between items-center">
-              {errors.description && (
-                <p className="text-sm text-red-500">{errors.description.message}</p>
-              )}
-              <p className="text-xs text-muted-foreground ml-auto">
-                {description?.length || 0}/200
-              </p>
-            </div>
+            {errors.description && (
+              <p className="text-sm text-destructive">{errors.description.message}</p>
+            )}
           </div>
-          
+
+          {/* Applied Rules Display */}
+          {appliedRules && appliedRules !== 'No rules applied' && (
+            <div className="space-y-2">
+              <Label>Rules Being Applied</Label>
+              <div className="text-sm text-muted-foreground bg-muted p-3 rounded-md">
+                {appliedRules}
+              </div>
+            </div>
+          )}
+
+          {/* Rule Conflicts Display */}
+          {ruleConflicts.length > 0 && (
+            <div className="space-y-2">
+              <Label>Rule Conflicts Resolved</Label>
+              <div className="text-sm text-amber-600 bg-amber-50 p-3 rounded-md border border-amber-200">
+                {ruleConflicts.map((conflict, index) => (
+                  <div key={index} className="mb-1">
+                    ⚠️ {conflict}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Submit Button */}
           <Button 
             type="submit" 
-            className="w-full" 
-            disabled={isLoading || agents.length === 0 || !selectedAgentId}
+            disabled={isSubmitting || !selectedAgentId}
+            className="w-full"
           >
-            {isLoading ? (
-              <div className="flex items-center gap-2">
-                <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                {retryCount > 0 ? `Retrying... (${retryCount}/${maxRetries})` : 'Generating Content...'}
-              </div>
-            ) : (
-              'Generate Content'
-            )}
+            {isSubmitting ? 'Generating Content...' : 'Generate Content'}
           </Button>
-          
-          {/* Help Text */}
-          {agents.length > 0 && selectedAgentId && (
-            <div className="text-xs text-muted-foreground">
-              Your agents will apply your configured rules (tone, spelling, style) to generate content.
-            </div>
-          )}
         </form>
       </CardContent>
     </Card>

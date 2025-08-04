@@ -29,13 +29,22 @@ export interface Agent {
 
 export interface Rule {
   id: string;
-  type: 'tone' | 'spelling' | 'style' | 'format' | 'other';
+  type: 'tone' | 'spelling' | 'style' | 'format' | 'structure' | 'other';
   value: string;
-  scope: 'task' | 'agent' | 'function' | 'company';
+  scope: 'task' | 'agent' | 'function' | 'company' | 'topic';
   businessId: string;
   agentId?: string;
   functionId?: string;
   taskId?: string;
+  topicId?: string; // New field for topic rules
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface Topic {
+  id: string;
+  name: string; // e.g., "dogs", "atlassian", "agile"
+  businessId: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -62,6 +71,9 @@ export interface Artifact {
   rulesApplied: Rule[];
   createdAt: Date;
   updatedAt: Date;
+  version?: number;
+  lastRegeneratedAt?: Date;
+  regenerationCount?: number;
 }
 
 export interface Log {
@@ -72,6 +84,15 @@ export interface Log {
   message: string;
   details?: Record<string, unknown>;
   createdAt: Date;
+  // Enhanced fields for OpenRouter logging
+  promptDetails?: {
+    model: string;
+    prompt: string;
+    response: string;
+    tokensUsed?: number;
+    requestTimestamp: Date;
+    responseTimestamp: Date;
+  };
 }
 
 export interface Metric {
@@ -89,6 +110,18 @@ export interface Settings {
   openRouterApiKey: string;
   createdAt: Date;
   updatedAt: Date;
+}
+
+// Version history types
+export interface ArtifactVersion {
+  id: string;
+  artifactId: string;
+  content: string;
+  title: string;
+  rulesApplied: Rule[];
+  createdAt: Date;
+  version: number;
+  changeReason?: string;
 }
 
 // API Response Types
@@ -111,7 +144,7 @@ export interface OnboardingField {
 export interface FeedbackParseResult {
   type: string;
   value: string;
-  scope: 'task' | 'agent' | 'function' | 'company';
+  scope: 'task' | 'agent' | 'function' | 'company' | 'topic';
   confidence: number;
 }
 
@@ -124,7 +157,7 @@ export interface RuleConflict {
 
 export type ConflictResolution = 'replace' | 'apply-to-task-only' | 'cancel';
 
-export type RuleScope = 'task' | 'agent' | 'function' | 'company';
+export type RuleScope = 'task' | 'agent' | 'function' | 'company' | 'topic';
 
 // Enhanced feedback message types
 export interface FeedbackMessage {
