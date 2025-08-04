@@ -335,8 +335,10 @@ What would you like to change?`,
         const parsedRule = {
           type: parsedResult.type,
           value: parsedResult.value,
+          intent: parsedResult.intent,
+          instruction: parsedResult.instruction,
+          examples: parsedResult.examples,
           scope: parsedResult.scope,
-          confidence: parsedResult.confidence,
         };
 
         // If topics were detected and scope is not already topic, suggest topic scope
@@ -369,7 +371,7 @@ What would you like to change?`,
           ruleType: parsedResult.type,
           ruleValue: parsedResult.value,
           ruleScope: parsedRule.scope,
-          confidence: parsedResult.confidence,
+          ruleIntent: parsedResult.intent,
           conflicts: conflicts.length,
           extractedTopics,
         });
@@ -456,11 +458,18 @@ What would you like to change?`,
       const ruleData: Omit<Rule, 'id' | 'createdAt' | 'updatedAt'> = {
         type: message.parsedRule.type as Rule['type'],
         value: message.parsedRule.value,
+        instruction: message.parsedRule.instruction,
+        intent: message.parsedRule.intent,
         scope: message.scopeSelection || message.parsedRule.scope,
         businessId: artifact.businessId,
         agentId: artifact.agentId,
         taskId: artifact.taskId,
       };
+
+      // Only include examples if they exist
+      if (message.parsedRule.examples && message.parsedRule.examples.length > 0) {
+        ruleData.examples = message.parsedRule.examples;
+      }
 
       // Handle topic scope
       if (ruleData.scope === 'topic' && selectedTopic) {
@@ -487,14 +496,20 @@ What would you like to change?`,
       });
 
       // Log rule creation
-      await logEvent(user.uid, 'FeedbackChat', 'info', 'Rule created', {
+      const logDetails: Record<string, unknown> = {
         artifactId: artifact.id,
         ruleId,
         ruleType: ruleData.type,
         ruleValue: ruleData.value,
         ruleScope: ruleData.scope,
-        topicId: ruleData.topicId,
-      });
+      };
+
+      // Only include topicId if it has a value
+      if (ruleData.topicId) {
+        logDetails.topicId = ruleData.topicId;
+      }
+
+      await logEvent(user.uid, 'FeedbackChat', 'info', 'Rule created', logDetails);
 
       // Show regeneration prompt
       addMessage({
@@ -687,8 +702,12 @@ ${artifact.content}`;
           {message.parsedRule && (
             <div className="mt-2 p-2 bg-background/50 rounded text-xs">
               <p><strong>Rule:</strong> {message.parsedRule.type} = "{message.parsedRule.value}"</p>
+              <p><strong>Intent:</strong> {message.parsedRule.intent}</p>
+              <p><strong>Instruction:</strong> {message.parsedRule.instruction}</p>
               <p><strong>Scope:</strong> {message.parsedRule.scope}</p>
-              <p><strong>Confidence:</strong> {Math.round(message.parsedRule.confidence * 100)}%</p>
+              {message.parsedRule.examples && message.parsedRule.examples.length > 0 && (
+                <p><strong>Examples:</strong> {message.parsedRule.examples.join(', ')}</p>
+              )}
             </div>
           )}
           

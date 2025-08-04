@@ -195,7 +195,13 @@ export const validateRule = (rule: Omit<Rule, 'id' | 'createdAt' | 'updatedAt'>)
  * Convert rules to strings for AI generation
  */
 export const rulesToStrings = (rules: Rule[]): string[] => {
-  return rules.map(rule => `${rule.type}: ${rule.value}`);
+  return rules.map(rule => {
+    // Use enhanced instruction if available, otherwise fall back to original format
+    if (rule.instruction) {
+      return rule.instruction;
+    }
+    return `${rule.type}: ${rule.value}`;
+  });
 };
 
 /**

@@ -69,7 +69,7 @@ const RulesTable: React.FC<RulesTableProps> = ({ rules, topics, onEdit, onDelete
         <TableHeader>
           <TableRow>
             <TableHead>Type</TableHead>
-            <TableHead>Value</TableHead>
+            <TableHead>Rule</TableHead>
             <TableHead>Scope</TableHead>
             <TableHead>Topic</TableHead>
             <TableHead>Created</TableHead>
@@ -86,8 +86,8 @@ const RulesTable: React.FC<RulesTableProps> = ({ rules, topics, onEdit, onDelete
                 </div>
               </TableCell>
               <TableCell className="max-w-xs">
-                <div className="truncate" title={rule.value}>
-                  {rule.value}
+                <div className="break-words" title={rule.instruction || rule.value}>
+                  {rule.instruction || rule.value}
                 </div>
               </TableCell>
               <TableCell>
@@ -208,6 +208,7 @@ const Rules: React.FC = () => {
 
   const filteredRules = rules.filter(rule => {
     const matchesSearch = rule.value.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                         (rule.instruction && rule.instruction.toLowerCase().includes(searchQuery.toLowerCase())) ||
                          rule.type.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesScope = scopeFilter === 'all' || rule.scope === scopeFilter;
     return matchesSearch && matchesScope;
@@ -274,12 +275,13 @@ const Rules: React.FC = () => {
 
   const handleExportRules = () => {
     const csvContent = [
-      'Type,Value,Scope,Topic,Created',
+      'Type,Rule,Scope,Topic,Created',
       ...filteredRules.map(rule => {
         const topicName = rule.scope === 'topic' && rule.topicId 
           ? topics.find(t => t.id === rule.topicId)?.name || ''
           : '';
-        return `${rule.type},"${rule.value}",${rule.scope},"${topicName}",${new Date(rule.createdAt).toLocaleDateString()}`;
+        const ruleText = rule.instruction || rule.value;
+        return `${rule.type},"${ruleText}",${rule.scope},"${topicName}",${new Date(rule.createdAt).toLocaleDateString()}`;
       })
     ].join('\n');
 
@@ -449,11 +451,11 @@ const Rules: React.FC = () => {
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="edit-value">Value</Label>
+                <Label htmlFor="edit-value">Instruction</Label>
                 <Input
                   id="edit-value"
-                  value={editingRule.value}
-                  onChange={(e) => setEditingRule({ ...editingRule, value: e.target.value })}
+                  value={editingRule.instruction || editingRule.value}
+                  onChange={(e) => setEditingRule({ ...editingRule, instruction: e.target.value })}
                 />
               </div>
               <div className="space-y-2">
@@ -518,7 +520,7 @@ const Rules: React.FC = () => {
                   <span>{applyingRule.type === 'tone' ? '🎨' : applyingRule.type === 'spelling' ? '📝' : '⚙️'}</span>
                   <span className="font-medium capitalize">{applyingRule.type}</span>
                 </div>
-                <p className="text-sm text-muted-foreground">{applyingRule.value}</p>
+                <p className="text-sm text-muted-foreground">{applyingRule.instruction || applyingRule.value}</p>
                 {applyingRule.scope === 'topic' && applyingRule.topicId && (
                   <div className="flex items-center gap-2 mt-2">
                     <Tag className="h-3 w-3" />

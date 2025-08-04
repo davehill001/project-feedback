@@ -31,6 +31,9 @@ export interface Rule {
   id: string;
   type: 'tone' | 'spelling' | 'style' | 'format' | 'structure' | 'other';
   value: string;
+  instruction?: string; // Enhanced instruction for better AI guidance
+  intent?: 'positive' | 'negative' | 'clarification' | 'preference';
+  examples?: string[]; // Specific examples if provided
   scope: 'task' | 'agent' | 'function' | 'company' | 'topic';
   businessId: string;
   agentId?: string;
@@ -144,8 +147,10 @@ export interface OnboardingField {
 export interface FeedbackParseResult {
   type: string;
   value: string;
+  intent: 'positive' | 'negative' | 'clarification' | 'preference';
+  instruction: string; // The complete instruction for the AI
+  examples?: string[]; // Specific examples if provided
   scope: 'task' | 'agent' | 'function' | 'company' | 'topic';
-  confidence: number;
 }
 
 // Conflict resolution types
@@ -168,8 +173,10 @@ export interface FeedbackMessage {
   parsedRule?: {
     type: string;
     value: string;
+    intent: 'positive' | 'negative' | 'clarification' | 'preference';
+    instruction: string;
+    examples?: string[];
     scope: RuleScope;
-    confidence: number;
   };
   conflicts?: RuleConflict[];
   scopeSelection?: RuleScope;

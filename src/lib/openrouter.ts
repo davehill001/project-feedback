@@ -329,19 +329,24 @@ export const parseFeedback = async (
   conversationHistory: Array<{ role: 'user' | 'assistant' | 'system'; content: string }> = [],
   userId?: string
 ): Promise<FeedbackParseResult> => {
-  const systemPrompt = `You are an AI that parses user feedback into structured rules. 
+  const systemPrompt = `You are an AI that parses user feedback into structured rules that will be stored and used to guide future content generation.
+
+Your task is to analyze feedback and extract structured information that will help AI systems understand exactly what the user wants.
 
 Analyze the feedback and extract:
 1. Type of rule (tone, spelling, style, format, structure, other)
-2. Value (what the user wants)
-3. Scope (task, agent, function, company) - choose the most appropriate scope based on the feedback
-4. Confidence (0-1)
+2. Intent (positive instruction, negative instruction, clarification, preference)
+3. Value (the core requirement)
+4. Instruction (the complete, explicit instruction for the AI)
+5. Examples (if the user provided specific examples)
+6. Scope (task, agent, function, company, topic)
 
 Scope guidelines:
 - task: Specific to this content piece only
 - agent: Applies to this agent's future content
 - function: Applies to all marketing content
 - company: Applies to all company content
+- topic: Applies to content about specific topics
 
 Rule type guidelines:
 - tone: Feedback about voice, attitude, or emotional quality
@@ -351,16 +356,56 @@ Rule type guidelines:
 - structure: Feedback about content organization, sections, conclusions, CTAs
 - other: Any other type of feedback
 
-Examples:
-- "use friendlier tone" → type: "tone", value: "friendly", scope: "task", confidence: 0.9
-- "Australian spelling" → type: "spelling", value: "Australian", scope: "company", confidence: 0.8
-- "make it shorter" → type: "format", value: "concise", scope: "task", confidence: 0.7
-- "always use formal tone" → type: "tone", value: "formal", scope: "function", confidence: 0.9
-- "do not include a conclusion" → type: "structure", value: "no conclusion", scope: "function", confidence: 0.9
-- "always end with a clear CTA" → type: "structure", value: "end with CTA", scope: "function", confidence: 0.9
-- "use bullet points" → type: "format", value: "bullet points", scope: "task", confidence: 0.8
+Intent guidelines:
+- positive: What TO do (e.g., "use formal tone", "add examples")
+- negative: What NOT to do (e.g., "don't include conclusion", "avoid jargon")
+- clarification: Clarifying terminology or preferences (e.g., "use GenAI not General AI")
+- preference: Stating a preference (e.g., "prefer bullet points", "like shorter content")
 
-Return only a JSON object with these fields.`;
+Examples of good parsing:
+
+1. "when writing content use GenAI and not General Artificial Intelligence (GenAI)"
+   → type: "style", intent: "clarification", value: "use GenAI", 
+      instruction: "When writing content, use the term 'GenAI' instead of 'General Artificial Intelligence'",
+      scope: "function"
+
+2. "always use formal tone"
+   → type: "tone", intent: "positive", value: "formal", 
+      instruction: "Always use a formal tone in all content",
+      scope: "function"
+
+3. "do not include a conclusion"
+   → type: "structure", intent: "negative", value: "no conclusion", 
+      instruction: "Do not include a conclusion section in the content",
+      scope: "function"
+
+4. "make it shorter and more concise"
+   → type: "format", intent: "positive", value: "concise", 
+      instruction: "Make content shorter and more concise",
+      scope: "task"
+
+5. "use Australian spelling"
+   → type: "spelling", intent: "preference", value: "Australian", 
+      instruction: "Use Australian English spelling conventions",
+      scope: "company"
+
+6. "add more examples like the one about dogs"
+   → type: "style", intent: "positive", value: "more examples", 
+      instruction: "Add more examples similar to the dog example",
+      examples: ["dog example"],
+      scope: "task"
+
+7. "avoid technical jargon"
+   → type: "style", intent: "negative", value: "no jargon", 
+      instruction: "Avoid using technical jargon in the content",
+      scope: "function"
+
+8. "use bullet points instead of paragraphs"
+   → type: "format", intent: "preference", value: "bullet points", 
+      instruction: "Use bullet points instead of paragraph format",
+      scope: "task"
+
+Return only a JSON object with these fields: type, intent, value, instruction, examples (if any), scope.`;
 
   const messages = [
     { role: 'system' as const, content: systemPrompt },
@@ -371,7 +416,7 @@ Return only a JSON object with these fields.`;
   const request: OpenRouterRequest = {
     model: OPENROUTER_MODELS.QUALITY,
     messages,
-    max_tokens: 200,
+    max_tokens: 300,
     temperature: 0.3
   };
 
@@ -384,17 +429,20 @@ Return only a JSON object with these fields.`;
       const parsed = JSON.parse(content);
       return {
         type: parsed.type || 'other',
+        intent: parsed.intent || 'positive',
         value: parsed.value || feedback,
-        scope: parsed.scope || 'task',
-        confidence: parsed.confidence || 0.5
+        instruction: parsed.instruction || feedback,
+        examples: parsed.examples || undefined,
+        scope: parsed.scope || 'task'
       };
     } catch (parseError) {
       // Fallback if JSON parsing fails
       return {
         type: 'other',
+        intent: 'positive',
         value: feedback,
-        scope: 'task',
-        confidence: 0.3
+        instruction: feedback,
+        scope: 'task'
       };
     }
   } catch (error) {
@@ -402,9 +450,10 @@ Return only a JSON object with these fields.`;
     // Return a fallback result
     return {
       type: 'other',
+      intent: 'positive',
       value: feedback,
-      scope: 'task',
-      confidence: 0.3
+      instruction: feedback,
+      scope: 'task'
     };
   }
 };
