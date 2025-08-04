@@ -61,6 +61,7 @@ interface ScopeSelectionProps {
   selectedTopic?: string;
   onScopeChange: (scope: RuleScope) => void;
   onTopicChange: (topic: string) => void;
+  onApply?: () => void;
   className?: string;
 }
 
@@ -70,6 +71,7 @@ export const ScopeSelection: React.FC<ScopeSelectionProps> = ({
   selectedTopic = '',
   onScopeChange,
   onTopicChange,
+  onApply,
   className = ''
 }) => {
   const [topics, setTopics] = useState<Topic[]>([]);
@@ -201,6 +203,19 @@ export const ScopeSelection: React.FC<ScopeSelectionProps> = ({
             )}
           </div>
         </div>
+
+        {/* Apply Button */}
+        {onApply && (
+          <div className="pt-3 border-t">
+            <Button 
+              onClick={onApply}
+              className="w-full"
+              disabled={selectedScope === 'topic' && !selectedTopic.trim()}
+            >
+              Apply
+            </Button>
+          </div>
+        )}
       </CardContent>
     </Card>
   );

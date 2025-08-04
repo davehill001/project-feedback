@@ -518,71 +518,6 @@ What would you like to change?`,
     }
   };
 
-  const handleKeepRule = async (message: FeedbackMessage) => {
-    if (!message.parsedRule || !user) return;
-
-    try {
-      // Create the rule
-      const ruleData: Omit<Rule, 'id' | 'createdAt' | 'updatedAt'> = {
-        type: message.parsedRule.type as Rule['type'],
-        value: message.parsedRule.value,
-        scope: message.scopeSelection || message.parsedRule.scope,
-        businessId: artifact.businessId,
-        agentId: artifact.agentId,
-        taskId: artifact.taskId,
-      };
-
-      // Handle topic scope
-      if (ruleData.scope === 'topic' && selectedTopic) {
-        const { ensureTopicExists } = await import('@/lib/topicDetection');
-        const topicId = await ensureTopicExists(artifact.businessId, selectedTopic);
-        ruleData.topicId = topicId;
-      }
-
-      const ruleId = await createRule(ruleData);
-
-      // Add success message
-      const scopeLabel = ruleData.scope === 'topic' && selectedTopic 
-        ? `topic (${selectedTopic})` 
-        : ruleData.scope;
-      addMessage({
-        type: 'assistant',
-        content: `✅ Rule saved: ${message.parsedRule.type} = "${message.parsedRule.value}" (${scopeLabel} level)`,
-      });
-
-      // Log rule creation
-      await logEvent(user.uid, 'FeedbackChat', 'info', 'Rule created', {
-        artifactId: artifact.id,
-        ruleId,
-        ruleType: ruleData.type,
-        ruleValue: ruleData.value,
-        ruleScope: ruleData.scope,
-        topicId: ruleData.topicId,
-      });
-
-    } catch (error) {
-      console.error('Error keeping rule:', error);
-      
-      addMessage({
-        type: 'assistant',
-        content: '❌ Sorry, I had trouble saving that rule. Please try again.',
-      });
-
-      toast({
-        title: 'Error',
-        description: 'Failed to save rule. Please try again.',
-        variant: 'destructive',
-      });
-    }
-  };
-
-  const handleRejectRule = async (message: FeedbackMessage) => {
-    addMessage({
-      type: 'assistant',
-      content: 'No problem! The rule has been discarded. Is there anything else you\'d like to change?',
-    });
-  };
-
   const handleRegenerate = async () => {
     if (!user) return;
 
@@ -766,6 +701,7 @@ ${artifact.content}`;
                 selectedTopic={selectedTopic}
                 onScopeChange={handleScopeSelection}
                 onTopicChange={handleTopicChange}
+                onApply={() => handleApplyRule(message)}
                 className="max-w-full"
               />
             </div>
@@ -783,34 +719,7 @@ ${artifact.content}`;
             </div>
           )}
           
-          {/* Action buttons for parsed rules */}
-          {message.parsedRule && !message.conflicts && message.scopeSelection && (
-            <div className="mt-2 flex gap-2">
-              <Button
-                size="sm"
-                onClick={() => handleApplyRule(message)}
-                className="text-xs"
-              >
-                Apply Rule
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => handleKeepRule(message)}
-                className="text-xs"
-              >
-                Keep Rule
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => handleRejectRule(message)}
-                className="text-xs"
-              >
-                Reject
-              </Button>
-            </div>
-          )}
+          {/* Action buttons for parsed rules - REMOVED - now handled by ScopeSelection Apply button */}
           
           {/* Regeneration prompt */}
           {message.content.includes('Would you like me to regenerate') && (
