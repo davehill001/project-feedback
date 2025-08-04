@@ -1,232 +1,244 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
-import { useOnboarding } from '@/hooks/useOnboarding';
-import { Button } from '@/components/ui/button';
+import { createAgent, logEvent, createUserMetric, getBusiness } from '@/lib/firestore';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { useToast } from '@/components/ui/use-toast';
-import { getArtifactsByBusiness, getRulesByScope, updateArtifact } from '@/lib/firestore';
-import { generateContent, generateTitle } from '@/lib/openrouter';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useToast } from '@/hooks/use-toast';
+import { Loader2, Plus, ArrowLeft } from 'lucide-react';
 import OnboardingFlow from '@/components/OnboardingFlow';
 import TaskSubmission from '@/components/TaskSubmission';
-import ArtifactViewer from '@/components/ArtifactViewer';
-import SideBySideViewer from '@/components/SideBySideViewer';
-import type { Artifact } from '@/lib/types';
 
 const Create: React.FC = () => {
-  const { user, signOut } = useAuth();
-  const { hasCompletedOnboarding, isLoading } = useOnboarding();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { toast } = useToast();
-  const [artifacts, setArtifacts] = useState<Artifact[]>([]);
-  const [isLoadingArtifacts, setIsLoadingArtifacts] = useState(false);
-  const [selectedArtifact, setSelectedArtifact] = useState<Artifact | null>(null);
-  const [isFullScreenOpen, setIsFullScreenOpen] = useState(false);
-  const retryCountRef = useRef(0);
-  const maxRetries = 3;
+  
+  const [isLoading, setIsLoading] = useState(false);
+  const [formData, setFormData] = useState({
+    name: '',
+    role: '',
+    rules: ''
+  });
+  const [businessExists, setBusinessExists] = useState<boolean | null>(null);
 
-  // Load artifacts when user completes onboarding
+  const isAgentCreationMode = searchParams.get('mode') === 'agent';
+  const selectedAgentId = searchParams.get('agent');
+
   useEffect(() => {
-    const loadArtifacts = async () => {
-      if (!user || !hasCompletedOnboarding) return;
-      
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+
+    // Check if business already exists
+    const checkBusinessExists = async () => {
       try {
-        setIsLoadingArtifacts(true);
-        const userArtifacts = await getArtifactsByBusiness(user.uid, 10); // Get last 10 artifacts
-        setArtifacts(userArtifacts);
-        retryCountRef.current = 0; // Reset retry count on success
+        const business = await getBusiness(user.uid);
+        setBusinessExists(!!business);
       } catch (error) {
-        console.error('Error loading artifacts:', error);
-        
-        // Check if it's an index error and we haven't exceeded retries
-        if (error instanceof Error && error.message.includes('index') && retryCountRef.current < maxRetries) {
-          retryCountRef.current += 1;
-          toast({
-            title: 'Setting up database...',
-            description: `Please wait while we prepare your workspace. (Attempt ${retryCountRef.current}/${maxRetries})`,
-            variant: 'default',
-          });
-          
-          // Retry after a delay
-          setTimeout(() => {
-            loadArtifacts();
-          }, 5000); // Wait 5 seconds before retry
-        } else if (error instanceof Error && error.message.includes('index')) {
-          toast({
-            title: 'Database setup in progress',
-            description: 'Your workspace is being prepared. Please try again in a few minutes.',
-            variant: 'default',
-          });
-        } else {
-          toast({
-            title: 'Error',
-            description: 'Failed to load recent work. Please try refreshing the page.',
-            variant: 'destructive',
-          });
-        }
-      } finally {
-        setIsLoadingArtifacts(false);
+        console.error('Error checking business existence:', error);
+        setBusinessExists(false);
       }
     };
 
-    loadArtifacts();
-  }, [user, hasCompletedOnboarding, toast]);
+    checkBusinessExists();
+  }, [user, navigate]);
 
-  const handleSignOut = async () => {
+  const handleInputChange = (field: string, value: string) => {
+    setFormData(prev => ({
+      ...prev,
+      [field]: value
+    }));
+  };
+
+  const handleCreateAgent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+
+    if (!formData.name.trim() || !formData.role.trim()) {
+      toast({
+        title: 'Validation Error',
+        description: 'Please fill in all required fields.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    setIsLoading(true);
     try {
-      await signOut();
+      const agentId = await createAgent({
+        businessId: user.uid,
+        name: formData.name.trim(),
+        role: formData.role.trim(),
+        functionId: 'marketing', // Default to marketing function
+        rules: [] // Empty array of Rule objects
+      });
+
+      // Log the agent creation
+      await logEvent(user.uid, 'agent_creation', 'info', 'Agent created successfully', {
+        agentId,
+        agentName: formData.name,
+        agentRole: formData.role
+      });
+
+      // Record metric
+      await createUserMetric(user.uid, 'onboarding');
+
+      toast({
+        title: 'Agent Created',
+        description: `${formData.name} has been created successfully!`,
+      });
+
+      // Navigate back to dashboard
+      navigate('/dashboard');
     } catch (error) {
-      console.error('Sign out error:', error);
+      console.error('Error creating agent:', error);
+      toast({
+        title: 'Error',
+        description: 'Failed to create agent. Please try again.',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsLoading(false);
     }
   };
 
   const handleTaskComplete = (artifactId: string) => {
-    // Reload artifacts to show the new one
-    const loadArtifacts = async () => {
-      if (!user) return;
-      
-      try {
-        const userArtifacts = await getArtifactsByBusiness(user.uid, 10);
-        setArtifacts(userArtifacts);
-        
-        // Find and select the new artifact
-        const newArtifact = userArtifacts.find(a => a.id === artifactId);
-        if (newArtifact) {
-          setSelectedArtifact(newArtifact);
-        }
-      } catch (error) {
-        console.error('Error reloading artifacts:', error);
-      }
-    };
-
-    loadArtifacts();
+    // Navigate to the work page to view the generated content
+    navigate(`/work?artifact=${artifactId}`);
   };
 
-  const handleArtifactFeedback = (artifactId: string) => {
-    console.log('Feedback requested for artifact:', artifactId);
-  };
-
-  const handleArtifactRegenerate = async (artifactId: string) => {
-    // This will be handled by the ArtifactViewer component
-    console.log('Regenerate requested for artifact:', artifactId);
-  };
-
-  const handleArtifactSelect = (artifact: Artifact) => {
-    setSelectedArtifact(artifact);
-    setIsFullScreenOpen(true);
-  };
-
-  const handleFullScreenClose = () => {
-    setIsFullScreenOpen(false);
-    setSelectedArtifact(null);
-  };
-
-  // Show loading state while checking onboarding
-  if (isLoading) {
+  // Show loading while checking business existence
+  if (businessExists === null) {
     return (
-      <div className="min-h-screen bg-background p-6">
-        <div className="max-w-4xl mx-auto">
-          <div className="flex justify-center items-center h-64">
-            <div className="text-center">
-              <h2 className="text-xl font-semibold mb-2">Loading...</h2>
-              <p className="text-muted-foreground">Checking your setup</p>
-            </div>
-          </div>
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="text-center">
+          <Loader2 className="h-8 w-8 animate-spin mx-auto mb-4" />
+          <h1 className="text-xl font-semibold">Loading...</h1>
         </div>
       </div>
     );
   }
 
-  // Show onboarding if not completed
-  if (!hasCompletedOnboarding) {
-    return <OnboardingFlow />;
+  // Show agent creation form
+  if (isAgentCreationMode) {
+    return (
+      <div className="container mx-auto p-6 max-w-2xl">
+        <div className="mb-6">
+          <Button
+            variant="ghost"
+            onClick={() => navigate('/dashboard')}
+            className="mb-4"
+          >
+            <ArrowLeft className="h-4 w-4 mr-2" />
+            Back to Dashboard
+          </Button>
+          <h1 className="text-3xl font-bold">Create New Agent</h1>
+          <p className="text-muted-foreground">
+            Define your AI agent's role and capabilities
+          </p>
+        </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Agent Configuration</CardTitle>
+            <CardDescription>
+              Create a new AI agent with specific role and rules
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleCreateAgent} className="space-y-6">
+              <div className="space-y-2">
+                <Label htmlFor="name">Agent Name *</Label>
+                <Input
+                  id="name"
+                  placeholder="e.g., SEO Research Agent"
+                  value={formData.name}
+                  onChange={(e) => handleInputChange('name', e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="role">Agent Role *</Label>
+                <Input
+                  id="role"
+                  placeholder="e.g., Content Research and SEO Optimization"
+                  value={formData.role}
+                  onChange={(e) => handleInputChange('role', e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="rules">Initial Rules (Optional)</Label>
+                <Textarea
+                  id="rules"
+                  placeholder="Enter any specific rules or guidelines for this agent..."
+                  value={formData.rules}
+                  onChange={(e) => handleInputChange('rules', e.target.value)}
+                  rows={3}
+                />
+                <p className="text-sm text-muted-foreground">
+                  You can add more rules later in the Rules section
+                </p>
+              </div>
+
+              <div className="flex gap-4 pt-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => navigate('/dashboard')}
+                  disabled={isLoading}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={isLoading}>
+                  {isLoading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      Creating Agent...
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="h-4 w-4 mr-2" />
+                      Create Agent
+                    </>
+                  )}
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
+    );
   }
 
-  // Main dashboard for users who have completed onboarding
+  // Show task submission form (default behavior)
   return (
-    <div className="min-h-screen bg-background">
-      {/* Header */}
-      <div className="border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-        <div className="container flex h-14 items-center justify-between">
-          <div className="flex items-center space-x-4">
-            <h1 className="text-lg font-semibold">Create</h1>
-            <Badge variant="secondary">Dashboard</Badge>
-          </div>
-          <div className="flex items-center space-x-4">
-            <span className="text-sm text-muted-foreground">
-              Welcome, {user?.email}
-            </span>
-            <Button variant="outline" size="sm" onClick={handleSignOut}>
-              Sign Out
-            </Button>
-          </div>
-        </div>
+    <div className="container mx-auto p-6 max-w-4xl">
+      <div className="mb-6">
+        <Button
+          variant="ghost"
+          onClick={() => navigate('/dashboard')}
+          className="mb-4"
+        >
+          <ArrowLeft className="h-4 w-4 mr-2" />
+          Back to Dashboard
+        </Button>
+        <h1 className="text-3xl font-bold">Create Content</h1>
+        <p className="text-muted-foreground">
+          Generate content with your AI agents
+        </p>
       </div>
 
-      {/* Main Content */}
-      <div className="container mx-auto p-6">
-        <div className="space-y-6">
-          {/* Task Submission */}
-          <TaskSubmission onTaskComplete={handleTaskComplete} />
-          
-          {/* Recent Work */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Recent Work</CardTitle>
-              <CardDescription>
-                Your recently generated content
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {isLoadingArtifacts ? (
-                <div className="text-center py-8 text-muted-foreground">
-                  <p>Loading recent work...</p>
-                </div>
-              ) : artifacts.length === 0 ? (
-                <div className="text-center py-8 text-muted-foreground">
-                  <p>No content generated yet</p>
-                  <p className="text-sm">Start by submitting a task above</p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {artifacts.slice(0, 3).map((artifact) => (
-                    <div
-                      key={artifact.id}
-                      className="p-3 border rounded-lg cursor-pointer hover:bg-muted/50 transition-colors"
-                      onClick={() => handleArtifactSelect(artifact)}
-                    >
-                      <h4 className="font-medium text-sm">{artifact.title}</h4>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        {new Date(artifact.createdAt).toLocaleDateString()}
-                      </p>
-                      <div className="flex items-center gap-2 mt-2">
-                        <Badge variant="outline" className="text-xs">
-                          {artifact.status}
-                        </Badge>
-                        {artifact.rulesApplied && artifact.rulesApplied.length > 0 && (
-                          <Badge variant="secondary" className="text-xs">
-                            {artifact.rulesApplied.length} rules applied
-                          </Badge>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Full Screen Viewer */}
-        {isFullScreenOpen && selectedArtifact && (
-          <SideBySideViewer
-            artifact={selectedArtifact}
-            isOpen={isFullScreenOpen}
-            onClose={handleFullScreenClose}
-            onFeedback={handleArtifactFeedback}
-            onRegenerate={handleArtifactRegenerate}
-          />
-        )}
-      </div>
+      <TaskSubmission onTaskComplete={handleTaskComplete} />
     </div>
   );
 };

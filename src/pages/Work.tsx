@@ -4,11 +4,12 @@ import { useOnboarding } from '@/hooks/useOnboarding';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/components/ui/use-toast';
-import { getArtifactsByBusiness } from '@/lib/firestore';
+import { getArtifactsByBusiness, getArtifact } from '@/lib/firestore';
 import { useArtifactSearch } from '@/hooks/useArtifactSearch';
 import ArtifactViewer from '@/components/ArtifactViewer';
 import ArtifactList from '@/components/ArtifactList';
 import SideBySideViewer from '@/components/SideBySideViewer';
+import { useSearchParams } from 'react-router-dom';
 import type { Artifact } from '@/lib/types';
 
 type SortOption = 'date-desc' | 'date-asc' | 'title-asc' | 'title-desc';
@@ -17,6 +18,7 @@ const Work: React.FC = () => {
   const { user } = useAuth();
   const { hasCompletedOnboarding, isLoading } = useOnboarding();
   const { toast } = useToast();
+  const [searchParams] = useSearchParams();
   const [artifacts, setArtifacts] = useState<Artifact[]>([]);
   const [isLoadingArtifacts, setIsLoadingArtifacts] = useState(false);
   const [selectedArtifact, setSelectedArtifact] = useState<Artifact | null>(null);
@@ -41,6 +43,16 @@ const Work: React.FC = () => {
         setIsLoadingArtifacts(true);
         const userArtifacts = await getArtifactsByBusiness(user.uid, 50); // Get up to 50 artifacts
         setArtifacts(userArtifacts);
+        
+        // Check if there's an artifact parameter in the URL
+        const artifactId = searchParams.get('artifact');
+        if (artifactId) {
+          const artifact = userArtifacts.find(a => a.id === artifactId);
+          if (artifact) {
+            setSelectedArtifact(artifact);
+            setIsFullScreenOpen(true);
+          }
+        }
       } catch (error) {
         console.error('Error loading artifacts:', error);
         toast({
@@ -54,7 +66,7 @@ const Work: React.FC = () => {
     };
 
     loadArtifacts();
-  }, [user, hasCompletedOnboarding, toast]);
+  }, [user, hasCompletedOnboarding, toast, searchParams]);
 
   // Handle sorting
   useEffect(() => {
@@ -84,8 +96,53 @@ const Work: React.FC = () => {
   };
 
   const handleArtifactRegenerate = async (artifactId: string) => {
-    // This will be handled by the ArtifactViewer component
-    console.log('Regenerate requested for artifact:', artifactId);
+    try {
+      // Show loading state
+      setIsLoadingArtifacts(true);
+      
+      // Fetch updated artifact
+      const updatedArtifact = await getArtifact(artifactId);
+      
+      if (updatedArtifact) {
+        // Update selected artifact
+        setSelectedArtifact(updatedArtifact);
+        
+        // Update artifacts list
+        setArtifacts(prev => 
+          prev.map(artifact => 
+            artifact.id === artifactId ? updatedArtifact : artifact
+          )
+        );
+        
+        toast({
+          title: 'Content Updated!',
+          description: 'Your regenerated content is now visible.',
+        });
+      }
+    } catch (error) {
+      console.error('Error refreshing artifact:', error);
+      toast({
+        title: 'Error',
+        description: 'Failed to refresh content. Please try again.',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsLoadingArtifacts(false);
+    }
+  };
+
+  const handleArtifactUpdate = (updatedArtifact: Artifact) => {
+    // Update selected artifact if it's the one being viewed
+    if (selectedArtifact?.id === updatedArtifact.id) {
+      setSelectedArtifact(updatedArtifact);
+    }
+    
+    // Update artifacts list
+    setArtifacts(prev => 
+      prev.map(artifact => 
+        artifact.id === updatedArtifact.id ? updatedArtifact : artifact
+      )
+    );
   };
 
   const handleArtifactSelect = (artifact: Artifact) => {
@@ -177,6 +234,7 @@ const Work: React.FC = () => {
           onClose={handleFullScreenClose}
           onFeedback={handleArtifactFeedback}
           onRegenerate={handleArtifactRegenerate}
+          onArtifactUpdate={handleArtifactUpdate}
         />
       )}
     </div>

@@ -43,6 +43,20 @@
       ]
     },
     {
+      "collectionGroup": "Topics",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "businessId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "name",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
       "collectionGroup": "Logs",
       "queryScope": "COLLECTION",
       "fields": [

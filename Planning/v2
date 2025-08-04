@@ -1,0 +1,653 @@
+# AI Agent Platform MVP Blueprint
+
+**Date:** August 04, 2025  
+**Version:** 1.0  
+**Author:** Grok (xAI) as Product Manager  
+**Purpose:** This document compiles the complete MVP blueprint for the AI Agent Platform, including idea overview, user journey, selected proposals (JSON), technical implementation details, user stories, and additional utilities (e.g., Logging). It is designed for one-shot development using vibe coding tools like Cursor or v0. Copy-paste sections into tools for auto-generation of code, leveraging the specified stack (React 18, TypeScript, Vite, Tailwind CSS, shadcn/ui, React Router DOM, React Hook Form, Zod, TanStack Query, Lucide React, Next Themes, Firebase, OpenRouter APIs).
+
+## Overview of Idea
+
+**Overview**: The AI Agent Platform MVP is a plug-and-play solution for Marketing Managers in small-to-medium businesses (SMBs) to create marketing content (e.g., blogs, EDMs, social posts) with dynamic feedback retention, eliminating repetitive AI retraining. Built in two weeks using Cursor, Firebase, and OpenRouter APIs, it targets 5–6 trial users, with success defined by at least one user continuing post-trial.
+
+**Problem**: Marketing Managers lose 30–60 minutes weekly retraining AI tools due to their lack of dynamic feedback retention, leading to inconsistent outputs and delayed campaigns.
+
+**Vision**: Enable Marketing Managers to onboard AI agents in under 10 minutes, submit tasks conversationally, and provide feedback that saves rules at multiple levels (task, agent, function, company) for consistent outputs.
+
+**Target Users**: Marketing Managers in SMBs (1–10 team members) creating weekly content, frustrated by repetitive AI corrections. Scale: 5–6 trial users; broader market of 10,000–50,000 marketers.
+
+## User Journey and Jobs-to-be-Done (JTBD)
+
+### Overview
+This outlines the user journey for the AI Agent Platform MVP, focused on Marketing Managers in SMBs. The journey prioritizes simplicity, enabling quick onboarding (<10 minutes), conversational task submission, and dynamic feedback retention for consistent content generation (blogs, EDMs, social posts). Screens are kept minimal to align with a two-week build using Cursor, Firebase, and OpenRouter APIs. Success is tied to 5–6 trial users, with at least one continuing post-trial.
+
+The user journey is linear for the MVP: Onboard → Configure Agent → Submit Task → Review & Feedback → Manage Rules. Each screen includes specific Jobs-to-be-Done (JTBD), emphasizing customer value like time savings and output consistency.
+
+### User Journey Map
+
+#### 1. Screen: Signup/Login (Entry Point)
+   - **Description**: Simple authentication screen to get users started quickly. Uses Firebase for auth (email/password or Google OAuth for speed).
+   - **JTBD**:
+     - As a Marketing Manager, I want to sign up or log in in under 2 minutes so I can access the platform without friction.
+     - As a new user, I want a brief intro tooltip explaining the platform's value (e.g., "Create marketing content with AI that learns from your feedback") to understand the benefit immediately.
+   - **Customer Value**: Reduces onboarding barrier; targets <10 min total setup.
+   - **Flow Transition**: Redirects to Dashboard upon success.
+
+#### 2. Screen: Dashboard/Homepage
+   - **Description**: Central hub showing existing agents, recent tasks, and quick actions. Minimalist design with cards for agents and a "Create New Agent" button.
+   - **JTBD**:
+     - As a Marketing Manager, I want to see an overview of my AI agents and past tasks so I can pick up where I left off.
+     - As a user, I want to create a new agent or start a task quickly to minimize time to first value.
+     - As a trial user, I want usage stats (e.g., tasks completed, feedback saved) to track ROI during the trial.
+   - **Customer Value**: Provides at-a-glance productivity; avoids overwhelming with too many features.
+   - **Flow Transition**: Click "Create Agent" → Agent Onboarding; Click existing agent → Task Submission.
+
+#### 3. Screen: Agent Onboarding/Configuration
+   - **Description**: Wizard-style setup for a new AI agent. Fields for company details, content types (blogs, EDMs, social posts), and initial rules (e.g., brand voice). Uses OpenRouter APIs for AI previews.
+   - **JTBD**:
+     - As a Marketing Manager, I want to configure an agent with company-specific details (e.g., tone, audience) in under 5 minutes so outputs are relevant from the start.
+     - As a user, I want to test a sample output during setup to confirm the agent understands my inputs.
+     - As an SMB user, I want presets for common content types to speed up configuration without deep expertise.
+   - **Customer Value**: Enables personalized AI without repetitive training; saves 30–60 min/week as per problem statement.
+   - **Flow Transition**: Complete setup → Dashboard or directly to Task Submission.
+
+#### 4. Screen: Task Submission
+   - **Description**: Conversational chat interface powered by OpenRouter APIs. User describes task (e.g., "Write a blog on summer marketing trends"), AI generates content iteratively.
+   - **JTBD**:
+     - As a Marketing Manager, I want to submit tasks conversationally (like chatting) so it's intuitive and fast, without rigid forms.
+     - As a user, I want real-time generation previews to refine prompts on-the-fly for better initial outputs.
+     - As a content creator, I want to specify content type and apply existing rules automatically to ensure consistency.
+   - **Customer Value**: Eliminates delays in campaigns by streamlining creation; focuses on weekly content needs.
+   - **Flow Transition**: Generate output → Output Review & Feedback.
+
+#### 5. Screen: Output Review & Feedback
+   - **Description**: Displays generated content with options to edit, approve, or provide feedback. Feedback saves as rules at levels: task-specific, agent-wide, function (e.g., tone), or company-wide. Stored in Firebase.
+   - **JTBD**:
+     - As a Marketing Manager, I want to review and edit AI outputs easily so I can finalize content without starting over.
+     - As a user, I want to give feedback (e.g., "Make it more formal") that saves as reusable rules to avoid repeating corrections.
+     - As an SMB user, I want feedback levels (task/agent/function/company) to apply learnings broadly or narrowly for flexibility.
+   - **Customer Value**: Core to dynamic retention; reduces inconsistency and retraining time, directly addressing the problem.
+   - **Flow Transition**: Save feedback → Dashboard or new Task Submission.
+
+#### 6. Screen: Rules Management
+   - **Description**: List view of saved rules, filterable by level. Edit or delete options. Accessible from Dashboard.
+   - **JTBD**:
+     - As a Marketing Manager, I want to view and manage saved rules so I can refine the AI's behavior over time.
+     - As a user, I want to export rules or apply them to new agents for scalability within my team (1–10 members).
+     - As a trial user, I want to see how rules improve outputs to decide on continued use.
+   - **Customer Value**: Ensures long-term consistency; supports scaling to broader market (10k–50k users).
+   - **Flow Transition**: Back to Dashboard.
+
+### Additional Notes for MVP
+- **Prioritization**: Focus on core loop (Onboard → Task → Feedback). Omit advanced features like team collaboration or analytics dashboards.
+- **Feasibility**: All screens leverage Firebase for data/storage, OpenRouter for AI, Cursor for rapid dev. Total screens: 6, simple and mobile-responsive.
+- **Metrics for Success**: Track onboarding time (<10 min), feedback usage, and retention (1+ user post-trial).
+- **Edge Cases**: Handle no agents (prompt creation), API errors (graceful fallbacks), and trial limits (e.g., 10 tasks/user).
+
+## Selected Proposals (JSON Structure)
+
+The following JSON represents the selected proposals for each screen, chosen based on customer value (e.g., time savings, consistency) and MVP feasibility (simple stack, quick build). Each entry includes `id`, `name`, `jtbd` (array), `customer_value`, `design_decision`, `technical_decision`, and `summary`.
+
+```json
+{
+  "screens": [
+    {
+      "id": 1,
+      "name": "Signup/Login",
+      "jtbd": [
+        "As a Marketing Manager, I want to sign up or log in in under 2 minutes so I can access the platform without friction.",
+        "As a new user, I want a brief intro tooltip explaining the platform's value (e.g., \"Create marketing content with AI that learns from your feedback\") to understand the benefit immediately."
+      ],
+      "customer_value": "Reduces onboarding barrier; targets <10 min total setup.",
+      "design_decision": "Use a clean, minimalist form with email/password and Google OAuth options. Include a floating tooltip on first load with value prop text. Prioritize mobile responsiveness with large buttons and minimal fields to ensure quick entry.",
+      "technical_decision": "Implement Firebase Authentication for email/password and OAuth. Use React for frontend with simple state management. Store user session in local storage for quick logins. Handle errors with user-friendly messages without redirects.",
+      "summary": "A straightforward login screen that gets users in fast with familiar options, plus a quick tip on how it saves time on marketing tasks."
+    },
+    {
+      "id": 2,
+      "name": "Dashboard/Homepage",
+      "jtbd": [
+        "As a Marketing Manager, I want to see an overview of my AI agents and past tasks so I can pick up where I left off.",
+        "As a user, I want to create a new agent or start a task quickly to minimize time to first value.",
+        "As a trial user, I want usage stats (e.g., tasks completed, feedback saved) to track ROI during the trial."
+      ],
+      "customer_value": "Provides at-a-glance productivity; avoids overwhelming with too many features.",
+      "design_decision": "Card-based layout with agent cards (name, last used, quick actions) and a stats sidebar. Prominent 'Create Agent' button at top. Use neutral colors and icons for intuitiveness, ensuring scrollable on mobile.",
+      "technical_decision": "Fetch data from Firebase Realtime Database on load. Use React components for cards, with hooks for state. Implement lazy loading for stats to keep initial load under 2 seconds. Secure API calls with Firebase auth tokens.",
+      "summary": "Your home base showing agents, recent work, and usage info, with easy buttons to start new things, keeping everything simple and quick."
+    },
+    {
+      "id": 3,
+      "name": "Agent Onboarding/Configuration",
+      "jtbd": [
+        "As a Marketing Manager, I want to configure an agent with company-specific details (e.g., tone, audience) in under 5 minutes so outputs are relevant from the start.",
+        "As a user, I want to test a sample output during setup to confirm the agent understands my inputs.",
+        "As an SMB user, I want presets for common content types to speed up configuration without deep expertise."
+      ],
+      "customer_value": "Enables personalized AI without repetitive training; saves 30–60 min/week as per problem statement.",
+      "design_decision": "Step-by-step wizard with progress bar: Step 1 - Company info form, Step 2 - Content type presets (dropdowns), Step 3 - Initial rules textarea, Step 4 - Sample output preview with regenerate button. Use accordions for optional fields.",
+      "technical_decision": "Store config in Firebase Firestore per user. Integrate OpenRouter API for sample generation during setup. Use React forms with validation. Ensure atomic saves to prevent partial configs.",
+      "summary": "A guided setup wizard to tailor your AI agent to your brand, with presets and a test run to see it in action right away."
+    },
+    {
+      "id": 4,
+      "name": "Task Submission",
+      "jtbd": [
+        "As a Marketing Manager, I want to submit tasks conversationally (like chatting) so it's intuitive and fast, without rigid forms.",
+        "As a user, I want real-time generation previews to refine prompts on-the-fly for better initial outputs.",
+        "As a content creator, I want to specify content type and apply existing rules automatically to ensure consistency."
+      ],
+      "customer_value": "Eliminates delays in campaigns by streamlining creation; focuses on weekly content needs.",
+      "design_decision": "Chat-like interface with user input at bottom, AI responses above. Include content type selector and auto-applied rules indicator. Real-time typing indicators and progressive output display for engagement.",
+      "technical_decision": "Use WebSockets via Firebase for real-time chat. Call OpenRouter API for generations, passing stored rules. Implement streaming responses if API supports. Store conversation history in Firestore.",
+      "summary": "Chat with the AI to create content, picking types and seeing previews live, with your saved preferences applied automatically."
+    },
+    {
+      "id": 5,
+      "name": "Output Review & Feedback",
+      "jtbd": [
+        "As a Marketing Manager, I want to review and edit AI outputs easily so I can finalize content without starting over.",
+        "As a user, I want to give feedback (e.g., \"Make it more formal\") that saves as reusable rules to avoid repeating corrections.",
+        "As an SMB user, I want feedback levels (task/agent/function/company) to apply learnings broadly or narrowly for flexibility."
+      ],
+      "customer_value": "Core to dynamic retention; reduces inconsistency and retraining time, directly addressing the problem.",
+      "design_decision": "Split-screen: Left - Editable content preview, Right - Feedback form with level dropdown (task/agent/etc.) and save button. Highlight changes and include approve/export buttons.",
+      "technical_decision": "Use rich text editor (e.g., React Quill) for edits. Save feedback as structured docs in Firestore, keyed by levels. Trigger rule application on future tasks via API params. Ensure idempotent saves.",
+      "summary": "Review and tweak the generated content, then add feedback that teaches the AI for next time, choosing how widely to apply it."
+    },
+    {
+      "id": 6,
+      "name": "Rules Management",
+      "jtbd": [
+        "As a Marketing Manager, I want to view and manage saved rules so I can refine the AI's behavior over time.",
+        "As a user, I want to export rules or apply them to new agents for scalability within my team (1–10 members).",
+        "As a trial user, I want to see how rules improve outputs to decide on continued use."
+      ],
+      "customer_value": "Ensures long-term consistency; supports scaling to broader market (10k–50k users).",
+      "design_decision": "Table view with filters (by level), editable rows, and export button (CSV/JSON). Include apply-to-agent modal. Use searchable and sortable columns for ease.",
+      "technical_decision": "Query Firestore for rules list. Implement CRUD operations with optimistic UI updates. For export, generate client-side blobs. Secure with user-specific collections.",
+      "summary": "A list of your saved rules where you can edit, delete, or export them, and apply to other agents to keep everything consistent."
+    }
+  ]
+}
+```
+
+## Technical Implementation Document
+
+### MVP Context and User Journey Review
+
+The AI Agent Platform MVP focuses on empowering Marketing Managers in SMBs to generate marketing content efficiently using AI agents that retain feedback dynamically, addressing the core problem of repetitive retraining. The two-week build timeline with Cursor, Firebase, and OpenRouter APIs emphasizes simplicity, targeting 5–6 trial users with success measured by post-trial retention.
+
+The JSON structure outlines six screens that form a cohesive user journey:
+- **Onboarding Flow**: Starts with Signup/Login (Screen 1) for frictionless entry, leading to Dashboard/Homepage (Screen 2) as the central hub.
+- **Core Creation Flow**: From the Dashboard, users create agents via Agent Onboarding/Configuration (Screen 3), submit tasks in Task Submission (Screen 4), and refine outputs in Output Review & Feedback (Screen 5).
+- **Maintenance Flow**: Rules Management (Screen 6) allows ongoing refinement, accessible from the Dashboard or post-feedback.
+This journey aligns with the vision of <10-minute onboarding and conversational task submission, prioritizing time savings and consistency. The structure covers key JTBDs but lacks explicit navigation components (e.g., sidebar or top nav) and shared elements like headers/footers, which I'll infer as global components in architectures. No dedicated error or loading states are specified, but they'll be integrated per screen for robustness.
+
+The baseline tech stack (React 18, TypeScript, Vite, Tailwind CSS, shadcn/ui, React Router DOM, React Hook Form, Zod, TanStack Query, Lucide React, Next Themes) provides a solid foundation. I'll augment with Firebase (for auth, storage, and DB) and OpenRouter SDK for AI integrations, ensuring compatibility with vibe coding tools like Cursor by using declarative components, hooks, and schema validations.
+
+Below, I provide technical implementations for each screen in separate markdown sections. These are detailed for direct implementation: file structures, code snippets, and configs assume a monorepo setup under `src/screens/[ScreenName]`, with shared utils in `src/lib` and components in `src/components`.
+
+### Screen 1: Signup/Login
+
+#### Dependencies
+- **Core Stack**: React, TypeScript, Vite, Tailwind CSS, shadcn/ui (for Button, Input, Tooltip), React Router DOM (for navigation post-login), React Hook Form (for form handling), Zod (for schema validation), Lucide React (for icons like Mail, Lock), Next Themes (for theme-aware styling).
+- **Additional**: Firebase SDK (for Authentication), @firebase/auth (specifically for email/password and Google OAuth).
+- Chosen for compatibility: These align with the baseline; Firebase is lightweight for MVP auth, avoiding custom backends. No heavy libs like Redux—use React Context for session state.
+
+#### Database Schema
+- **Firebase Authentication**: Users collection auto-managed by Firebase (uid as key, with email, displayName, photoURL).
+- **Firestore (for user metadata)**: Collection `users` (doc ID: uid)
+  - Fields: { createdAt: timestamp, lastLogin: timestamp, trialStart: timestamp, isTrialActive: boolean }
+- No Realtime DB here; Firestore for structured metadata. Rules: Allow read/write if request.auth.uid == userId.
+
+#### Architecture
+- **File Structure**:
+  - `src/screens/Auth/index.tsx`: Main component exporting SignupLoginScreen.
+  - `src/screens/Auth/AuthForm.tsx`: Reusable form component for signup/login toggle.
+  - `src/lib/firebase.ts`: Initialized Firebase app with auth exports.
+  - `src/context/AuthContext.tsx`: Provider for user state, using onAuthStateChanged listener.
+- **High-Level Flow**:
+  - On mount, check auth state via Firebase; redirect to Dashboard if logged in (using React Router's useNavigate).
+  - Render a centered card (shadcn/ui Card) with tabs for "Login" and "Signup" (shadcn/ui Tabs).
+  - Form: Use React Hook Form with Zod schema (email: string().email(), password: string().min(6)).
+  - Google OAuth: Button triggering signInWithPopup (GoogleAuthProvider).
+  - Tooltip: On first load (localStorage flag), show shadcn/ui Tooltip with value prop text.
+  - Error Handling: Inline messages via formState.errors; no redirects—retry in place.
+  - Post-Auth: Create/update user doc in Firestore, set localStorage session, navigate to /dashboard.
+- **Key Code Snippets**:
+  ```tsx
+  // src/lib/firebase.ts
+  import { initializeApp } from 'firebase/app';
+  import { getAuth } from 'firebase/auth';
+  const firebaseConfig = { /* env vars */ };
+  export const app = initializeApp(firebaseConfig);
+  export const auth = getAuth(app);
+
+  // src/screens/Auth/AuthForm.tsx
+  import { useForm } from 'react-hook-form';
+  import { z } from 'zod';
+  import { zodResolver } from '@hookform/resolvers/zod';
+  const schema = z.object({ email: z.string().email(), password: z.string().min(6) });
+  type FormData = z.infer<typeof schema>;
+
+  export const AuthForm = ({ isSignup }: { isSignup: boolean }) => {
+    const { register, handleSubmit, formState: { errors } } = useForm<FormData>({ resolver: zodResolver(schema) });
+    const onSubmit = async (data: FormData) => {
+      try {
+        if (isSignup) await createUserWithEmailAndPassword(auth, data.email, data.password);
+        else await signInWithEmailAndPassword(auth, data.email, data.password);
+      } catch (error) { /* handle */ }
+    };
+    return (
+      <form onSubmit={handleSubmit(onSubmit)}>
+        <Input {...register('email')} placeholder="Email" />
+        {errors.email && <p>{errors.email.message}</p>}
+        {/* Similar for password */}
+        <Button type="submit">{isSignup ? 'Sign Up' : 'Log In'}</Button>
+      </form>
+    );
+  };
+  ```
+- **Performance**: Load under 1s; mobile-responsive with Tailwind media queries.
+- **Security**: Firebase rules enforce auth; no token storage beyond Firebase's.
+
+### Screen 2: Dashboard/Homepage
+
+#### Dependencies
+- **Core Stack**: All from baseline, plus TanStack Query (for data fetching), shadcn/ui (Card, Button, Sidebar).
+- **Additional**: Firebase SDK (Firestore for agents/tasks, Realtime DB for stats if live updates needed—but standardize to Firestore for MVP).
+- Compatibility: TanStack Query hooks for cached fetches; shadcn/ui for reusable cards.
+
+#### Database Schema
+- **Firestore Collections**:
+  - `users/{uid}/agents` (doc ID: agentId): { name: string, lastUsed: timestamp, config: object }
+  - `users/{uid}/tasks` (doc ID: taskId): { agentId: string, status: string, completedAt: timestamp }
+  - `users/{uid}/stats`: Single doc { tasksCompleted: number, feedbackSaved: number, trialUsage: number }
+- Rules: Read/write if auth.uid == uid.
+
+#### Architecture
+- **File Structure**:
+  - `src/screens/Dashboard/index.tsx`: Main Dashboard component.
+  - `src/screens/Dashboard/AgentCard.tsx`: Reusable card for agents.
+  - `src/screens/Dashboard/StatsSidebar.tsx`: Sidebar component.
+  - `src/hooks/useUserData.ts`: TanStack Query hook for fetching agents/tasks/stats.
+- **High-Level Flow**:
+  - Protected route: Use AuthContext to redirect if not logged in.
+  - Fetch on load: useQuery for agents (queryKey: ['agents', uid]), tasks (['tasks', uid]), stats (['stats', uid]).
+  - Layout: Grid of AgentCards (name, lastUsed, buttons: "Start Task", "Edit"); Sidebar with stats (tasksCompleted, etc.).
+  - 'Create Agent' Button: Navigates to /agent-onboarding (React Router).
+  - Lazy Loading: Enable for stats query; initial focus on agents.
+- **Key Code Snippets**:
+  ```tsx
+  // src/hooks/useUserData.ts
+  import { useQuery } from '@tanstack/react-query';
+  import { collection, getDocs } from 'firebase/firestore';
+  import { db } from '../lib/firebase'; // getFirestore(app)
+  export const useAgents = (uid: string) => useQuery({
+    queryKey: ['agents', uid],
+    queryFn: async () => {
+      const snapshot = await getDocs(collection(db, `users/${uid}/agents`));
+      return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    }
+  });
+
+  // src/screens/Dashboard/index.tsx
+  import { useAgents } from '../../hooks/useUserData';
+  import { AgentCard } from './AgentCard';
+  export const Dashboard = () => {
+    const { data: agents } = useAgents(auth.currentUser?.uid || '');
+    return (
+      <div className="grid grid-cols-1 md:grid-cols-3">
+        <div className="col-span-2">
+          {agents?.map(agent => <AgentCard key={agent.id} agent={agent} />)}
+          <Button onClick={() => navigate('/agent-onboarding')}>Create Agent</Button>
+        </div>
+        <StatsSidebar />
+      </div>
+    );
+  };
+  ```
+- **Performance**: Under 2s load with query caching; secure with auth tokens in headers (Firebase handles).
+
+### Screen 3: Agent Onboarding/Configuration
+
+#### Dependencies
+- **Core Stack**: Baseline plus React Hook Form (wizard forms), Zod (validation), shadcn/ui (Stepper, Accordion, DropdownMenu).
+- **Additional**: Firebase SDK (Firestore), OpenRouter SDK (for sample generation).
+- Compatibility: Stepper from shadcn/ui for wizard; form libs for validation.
+
+#### Database Schema
+- **Firestore**: `users/{uid}/agents/{agentId}`: { companyInfo: object (tone: string, audience: string), contentPresets: array<string>, initialRules: string, createdAt: timestamp }
+- Rules: As above.
+
+#### Architecture
+- **File Structure**:
+  - `src/screens/AgentOnboarding/index.tsx`: Wizard wrapper.
+  - `src/screens/AgentOnboarding/Steps.tsx`: Components for each step (CompanyForm, PresetsDropdown, RulesTextarea, Preview).
+  - `src/lib/openrouter.ts`: API wrapper for generateSample.
+- **High-Level Flow**:
+  - Stepper with 4 steps; use React state for currentStep, form data.
+  - Forms: React Hook Form per step, combined on submit.
+  - Step 4: Call OpenRouter to generate sample (pass config as prompt), display preview with Regenerate button (refetch).
+  - Submit: Atomic write to Firestore, navigate to Dashboard.
+- **Key Code Snippets**:
+  ```tsx
+  // src/lib/openrouter.ts
+  import OpenAI from 'openai'; // OpenRouter uses OpenAI-compatible SDK
+  const openai = new OpenAI({ apiKey: import.meta.env.VITE_OPENROUTER_KEY, baseURL: 'https://openrouter.ai/api/v1' });
+  export const generateSample = async (config: object) => {
+    const response = await openai.chat.completions.create({ model: 'gpt-4o-mini', messages: [{ role: 'system', content: JSON.stringify(config) }, { role: 'user', content: 'Generate sample blog post' }] });
+    return response.choices[0].message.content;
+  };
+
+  // src/screens/AgentOnboarding/index.tsx (simplified)
+  import { useForm } from 'react-hook-form';
+  import { z } from 'zod';
+  const schema = z.object({ companyInfo: z.object({ tone: z.string() }), /* etc */ });
+  export const AgentOnboarding = () => {
+    const form = useForm({ resolver: zodResolver(schema) });
+    const [preview, setPreview] = useState('');
+    const handlePreview = async () => { const data = form.getValues(); setPreview(await generateSample(data)); };
+    // Stepper logic...
+  };
+  ```
+- **Performance**: Validation on blur; atomic save with doc(set).
+
+### Screen 4: Task Submission
+
+#### Dependencies
+- **Core Stack**: Baseline plus shadcn/ui (Chat components if available, else custom), React Hook Form (input).
+- **Additional**: Firebase SDK (Firestore for history, potentially Realtime DB for WebSockets—use Firestore presence for MVP), OpenRouter SDK (streaming).
+- Compatibility: Custom chat UI with Tailwind.
+
+#### Database Schema
+- **Firestore**: `users/{uid}/tasks/{taskId}`: { agentId: string, conversation: array<{ role: string, content: string }>, rulesApplied: array<string>, createdAt: timestamp }
+- Subcollection if needed for messages.
+
+#### Architecture
+- **File Structure**:
+  - `src/screens/TaskSubmission/index.tsx`: Chat interface.
+  - `src/screens/TaskSubmission/MessageBubble.tsx`: Reusable message component.
+  - `src/hooks/useStreamingGeneration.ts`: Hook for OpenRouter streaming.
+- **High-Level Flow**:
+  - Select agent/content type (Dropdown).
+  - Chat input: On submit, append user message, call OpenRouter with rules (fetched from DB), stream response.
+  - Store history: Write to Firestore on completion.
+- **Key Code Snippets**:
+  ```tsx
+  // src/hooks/useStreamingGeneration.ts
+  import { useState } from 'react';
+  export const useStreaming = () => {
+    const [response, setResponse] = useState('');
+    const generate = async (prompt: string, rules: string[]) => {
+      const stream = await openai.chat.completions.create({ model: 'gpt-4o-mini', messages: [{ role: 'system', content: rules.join('\n') }, { role: 'user', content: prompt }], stream: true });
+      for await (const chunk of stream) { setResponse(prev => prev + chunk.choices[0]?.delta?.content || ''); }
+    };
+    return { response, generate };
+  };
+  ```
+- **Performance**: Streaming for real-time; indicators with loading state.
+
+### Screen 5: Output Review & Feedback
+
+#### Dependencies
+- **Core Stack**: Baseline plus React Quill (rich editor), shadcn/ui (Split, Form, Dropdown).
+- **Additional**: Firebase SDK (Firestore for feedback).
+- Compatibility: Quill for editing; form libs for feedback.
+
+#### Database Schema
+- **Firestore**: `users/{uid}/feedback` (doc ID: auto): { level: string ('task'|'agent'|'function'|'company'), rule: string, taskId: string, createdAt: timestamp }
+- Or leveled subcollections for querying.
+
+#### Architecture
+- **File Structure**:
+  - `src/screens/OutputReview/index.tsx`: Split view.
+  - `src/screens/OutputReview/Editor.tsx`: Quill wrapper.
+  - `src/screens/OutputReview/FeedbackForm.tsx`: Form component.
+- **High-Level Flow**:
+  - Load output from task (prop or query).
+  - Editor: Quill with toolbar; track changes.
+  - Feedback: Form with level dropdown, textarea; save to DB on submit.
+  - Buttons: Approve (save final), Export (download).
+- **Key Code Snippets**:
+  ```tsx
+  // src/screens/OutputReview/FeedbackForm.tsx
+  import { useForm } from 'react-hook-form';
+  import { z } from 'zod';
+  const schema = z.object({ level: z.enum(['task', 'agent', 'function', 'company']), rule: z.string() });
+  export const FeedbackForm = ({ taskId }: { taskId: string }) => {
+    const { handleSubmit } = useForm({ resolver: zodResolver(schema) });
+    const onSubmit = async (data) => { await addDoc(collection(db, `users/${uid}/feedback`), { ...data, taskId }); };
+    // Form elements...
+  };
+  ```
+- **Performance**: Idempotent with doc ID if retry.
+
+### Screen 6: Rules Management
+
+#### Dependencies
+- **Core Stack**: Baseline plus shadcn/ui (Table, Dialog for modals), TanStack Query (for CRUD).
+- **Additional**: Firebase SDK (Firestore).
+- Compatibility: Table from shadcn/ui; client-side export.
+
+#### Database Schema
+- **Firestore**: Reuse `feedback` as rules (query by level); or dedicated `rules` collection with same fields.
+
+#### Architecture
+- **File Structure**:
+  - `src/screens/RulesManagement/index.tsx`: Table view.
+  - `src/screens/RulesManagement/RuleRow.tsx`: Editable row.
+  - `src/hooks/useRules.ts`: Query and mutations.
+- **High-Level Flow**:
+  - Fetch rules: useQuery(['rules', uid]).
+  - Table: Columns (level, rule, actions: edit/delete); searchable/sortable.
+  - Export: Button generating CSV/JSON blob.
+  - Apply Modal: Dialog to select agent, update agent doc.
+- **Key Code Snippets**:
+  ```tsx
+  // src/hooks/useRules.ts
+  import { useQuery, useMutation } from '@tanstack/react-query';
+  export const useRules = (uid: string) => useQuery({
+    queryKey: ['rules', uid],
+    queryFn: async () => getDocs(collection(db, `users/${uid}/feedback`)).then(s => s.docs.map(d => ({ id: d.id, ...d.data() })))
+  });
+  export const useDeleteRule = () => useMutation({
+    mutationFn: async (id: string) => deleteDoc(doc(db, `users/${uid}/feedback/${id}`)),
+    onSuccess: () => queryClient.invalidateQueries(['rules'])
+  });
+
+  // Export example
+  const exportRules = (rules) => {
+    const csv = rules.map(r => `${r.level},${r.rule}`).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    // Download link
+  };
+  ```
+- **Performance**: Optimistic updates for CRUD; filters client-side.
+
+### Gaps and Proposed Additions
+
+The JSON aligns well with MVP goals but has gaps in shared elements, navigation, and edge cases. Proposals follow the JSON structure for new screens or enhancements:
+
+1. **Navigation Component (as a global enhancement, not new screen)**:
+   - Add to all screens: A top navbar with links to Dashboard, Rules, Logout.
+   - Proposed addition to JSON (as a new "components" array parallel to "screens"):
+     {
+       "id": 7,
+       "name": "Global Navigation",
+       "jtbd": ["As a user, I want quick access to main screens so I can switch contexts without backtracking."],
+       "customer_value": "Improves usability across flows; reduces friction in trial usage.",
+       "design_decision": "Fixed top bar with logo, links (Dashboard, Agents, Rules), and user avatar dropdown (Logout). Mobile: Hamburger menu.",
+       "technical_decision": "Implement as React component in src/components/Navbar.tsx, using React Router Link. Integrate with AuthContext for logout (signOut(auth))."
+     }
+
+2. **Error/Loading States (integrated, but flag as gap)**:
+   - No dedicated screen, but propose adding to each screen's technical_decision: "Use shadcn/ui Skeleton for loading; AlertDialog for errors."
+
+3. **Profile/Trial Stats (extend Dashboard)**:
+   - Gap: Trial tracking mentioned but not detailed. Propose new component under Dashboard:
+     {
+       "id": 8,
+       "name": "Trial Stats Modal",
+       "jtbd": ["As a trial user, I want a modal breakdown of usage to evaluate ROI."],
+       "customer_value": "Drives retention by quantifying value.",
+       "design_decision": "Modal triggered from stats sidebar, showing charts (tasks over time).",
+       "technical_decision": "Use TanStack Query for aggregated stats; Chart.js for visuals (add as dep if needed, but keep minimal)."
+     }
+
+4. **Logout Functionality**:
+   - Gap: Not explicit. Propose integrating into Navbar as above.
+
+These additions avoid overcomplexity, focusing on MVP scalability.
+
+### Logging Utility
+
+#### Dependencies
+- **Core Stack**: React, TypeScript, Vite.
+- **Additional**: Firebase SDK (@firebase/firestore), date-fns (^3.0.0) for timestamps (optional, for formatting).
+- Compatibility: Simple util function; vibe coding ready—paste into Cursor for auto-export.
+
+#### Database Schema
+- **Firestore**: Global collection logs (or per-env like dev-logs to avoid prod costs):
+  - Doc ID: auto-generated.
+  - Fields: { level: string ('debug'|'info'|'warn'|'error'), message: string, timestamp: timestamp, context: object (optional, e.g., { uid: string, screen: string }), stack?: string (for errors) }.
+- Rules: allow write: if request.auth != null; allow read: if request.auth != null && request.auth.uid == 'admin-uid'; // Restrict to devs.
+- Addition: Index on level and timestamp for queries.
+
+#### Architecture
+- **File Structure**:
+  - src/lib/logger.ts: Export functions (debug, info, warn, error).
+  - src/hooks/useLogger.ts: Optional hook for context-aware logging.
+- **High-Level Flow**:
+  - Call logger.info('msg', { context }) from any component/hook.
+  - If in dev mode (import.meta.env.DEV), write to Firestore; else, console only.
+  - For errors, auto-capture stack.
+  - Edge: Rate-limit writes (e.g., debounce) to prevent spam; offline support via Firebase persistence.
+- **Performance**: Async writes; use transactions if batching multiple logs.
+- **Integration**: Import and use in screens, e.g., logger.error(error) in try-catch. View logs in Firebase console or query via CLI.
+
+## User Stories
+
+This compiles user stories for the AI Agent Platform MVP, derived from the provided JSON structure (defining screens, JTBD, customer value, design/technical decisions, and summaries) and the Technical Document (detailing implementations, dependencies, schemas, architectures, and code snippets). Each user story is framed for a specific screen, prioritizing simplicity, customer value (e.g., time savings, consistency), and MVP feasibility within a two-week build using Cursor, Firebase, and OpenRouter APIs.
+
+User stories follow a standard format:
+- **Narrative**: As a [user type], I want [feature] so that [benefit].
+- **Acceptance Criteria**: Testable conditions for QA, aligned with JTBD and success metrics (e.g., <10-min onboarding, post-trial retention).
+- **Design Notes**: High-level UI/UX guidance, based on design decisions and vibe coding compatibility (e.g., shadcn/ui components for rapid prototyping).
+- **Technical Notes**: Implementation details, drawing from the technical document's stack (React, Firebase, OpenRouter), schemas, and snippets, optimized for tools like Cursor (declarative components, hooks).
+
+Stories focus on the core loop: Onboard → Configure → Submit → Review → Manage. Global enhancements (e.g., Navigation) are incorporated as cross-screen notes where relevant, but no new stories are added to maintain MVP scope.
+
+### Screen 1: Signup/Login
+
+#### Narrative
+As a Marketing Manager, I want to sign up or log in quickly and see an intro to the platform's value so that I can start using the tool without friction and understand its benefits immediately.
+
+#### Acceptance Criteria
+- User can sign up with email/password or Google OAuth in under 2 minutes.
+- On first load, a tooltip displays: "Create marketing content with AI that learns from your feedback."
+- Successful auth redirects to Dashboard; errors show inline without page reload.
+- Trial metadata (e.g., trialStart) is auto-created in Firestore on signup.
+- Mobile: Form fields and buttons are responsive and tappable.
+
+#### Design Notes
+Clean card layout with tabs for Login/Signup, using shadcn/ui components (Button, Input, Tooltip). Center on page with neutral colors; floating tooltip appears once (localStorage flag). Ensure minimalist: no unnecessary fields.
+
+#### Technical Notes
+Use Firebase Authentication for email/password and Google signInWithPopup. React Hook Form with Zod schema for validation. AuthContext provider with onAuthStateChanged for state. Firestore doc creation on post-auth. File: src/screens/Auth/index.tsx. Leverage Vite for fast builds; no heavy state management.
+
+### Screen 2: Dashboard/Homepage
+
+#### Narrative
+As a Marketing Manager, I want an overview of my agents, past tasks, and usage stats so that I can resume work quickly and track trial ROI to decide on continued use.
+
+#### Acceptance Criteria
+- Displays agent cards with name, last used, and quick actions (e.g., Start Task).
+- Shows stats (tasks completed, feedback saved) in a sidebar.
+- 'Create New Agent' button navigates to onboarding.
+- Loads in under 2 seconds; handles no agents by prompting creation.
+- Trial users see usage stats updating in real-time (e.g., post-task).
+
+#### Design Notes
+Card-based grid (shadcn/ui Card) for agents; sidebar for stats with icons (Lucide React). Prominent button at top. Mobile: Stack vertically with scroll. Use Tailwind for responsiveness; neutral theme via Next Themes.
+
+#### Technical Notes
+TanStack Query hooks (useQuery) for fetching from Firestore collections (agents, tasks, stats). React Router for navigation. Auth-protected via context. File: src/screens/Dashboard/index.tsx. Query caching for performance; secure with uid-based paths.
+
+### Screen 3: Agent Onboarding/Configuration
+
+#### Narrative
+As a Marketing Manager, I want to configure a new agent with company details, presets, and initial rules, plus test a sample output, so that the AI is personalized from the start without needing expertise.
+
+#### Acceptance Criteria
+- Wizard completes in under 5 minutes with 4 steps: company info, presets (dropdown), rules textarea, sample preview.
+- Presets auto-apply for common content (blogs, EDMs, social).
+- Sample output generates via OpenRouter and allows regeneration.
+- On submit, saves to Firestore and redirects to Dashboard or Task Submission.
+- Validation: Required fields (e.g., tone) show errors inline.
+
+#### Design Notes
+Stepper progress bar (shadcn/ui) with accordions for optional fields. Dropdowns for presets; textarea for rules. Preview pane with regenerate button. Mobile: Steps stack; large inputs.
+
+#### Technical Notes
+React Hook Form with Zod for multi-step validation. OpenRouter SDK for sample generation (chat.completions.create). Firestore atomic write to agents collection. File: src/screens/AgentOnboarding/index.tsx. Use React state for steps; env vars for API key.
+
+### Screen 4: Task Submission
+
+#### Narrative
+As a Marketing Manager, I want to submit content tasks conversationally with real-time previews and auto-applied rules so that creation is intuitive and consistent, reducing campaign delays.
+
+#### Acceptance Criteria
+- Chat interface appends user messages and streams AI responses.
+- Content type selector applies presets; rules fetched and included in prompts.
+- Conversation history saves to Firestore on completion.
+- Real-time indicators (typing, progressive output) for engagement.
+- Handles 10+ messages without lag; errors retry gracefully.
+
+#### Design Notes
+Bottom input bar; bubbles above (user right, AI left). Dropdown for type; rules indicator tag. Tailwind for chat styling; mobile keyboard-friendly.
+
+#### Technical Notes
+useStreaming hook with OpenRouter stream: true. Firestore for conversation array. WebSockets optional via Firebase; MVP uses polling if needed. File: src/screens/TaskSubmission/index.tsx. Pass rules as system message in API call.
+
+### Screen 5: Output Review & Feedback
+
+#### Narrative
+As a Marketing Manager, I want to review, edit outputs, and provide leveled feedback that saves as rules so that I can finalize content and teach the AI without repetitions.
+
+#### Acceptance Criteria
+- Split-screen: Editable preview left, feedback form right.
+- Editor allows rich text changes; feedback includes level dropdown (task/agent/function/company).
+- Save feedback to Firestore; approve exports content (copy/download).
+- Highlights applied changes; integrates with task history.
+- Feedback applies to future tasks (verified via sample regen).
+
+#### Design Notes
+shadcn/ui Split; React Quill for editor with toolbar. Form with dropdown and textarea; buttons for save/approve. Mobile: Stack views with tabs.
+
+#### Technical Notes
+React Quill for editing. useForm with Zod for feedback; addDoc to feedback collection. Idempotent saves. File: src/screens/OutputReview/index.tsx. Trigger rule fetches in future API params.
+
+### Screen 6: Rules Management
+
+#### Narrative
+As a Marketing Manager, I want to view, edit, delete, and export saved rules, plus apply them to agents, so that I can refine AI behavior over time for team scalability and consistency.
+
+#### Acceptance Criteria
+- Table lists rules filterable/sortable by level; editable rows.
+- Export button generates CSV/JSON download.
+- Modal to apply rules to agents (updates Firestore).
+- CRUD operations reflect instantly (optimistic UI).
+- Shows improvement (e.g., link to sample outputs); handles 50+ rules efficiently.
+
+#### Design Notes
+shadcn/ui Table with filters; Dialog for apply modal. Searchable columns; export button with icons. Mobile: Responsive table or cards.
+
+#### Technical Notes
+TanStack Query for useQuery/useMutation (CRUD on feedback collection). Client-side blob for export. Optimistic updates with invalidateQueries. File: src/screens/RulesManagement/index.tsx. Query by level for filters.
+
+### Cross-Screen Notes
+- **Global Navigation**: Add Navbar component (src/components/Navbar.tsx) to all screens for Dashboard/Rules/Logout links. Use React Router Link; integrate Auth signOut.
+- **Error/Loading**: Integrate shadcn/ui Skeleton and AlertDialog per screen for robustness.
+- **Trial Stats**: Extend Dashboard stats with modal for breakdowns, using TanStack Query aggregations (no new deps).
+These ensure cohesive MVP without expanding scope. Stories are vibe-coding ready: Copy-paste narratives into Cursor for auto-generation, with notes guiding refinements.

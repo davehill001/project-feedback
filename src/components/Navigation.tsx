@@ -7,7 +7,9 @@ import {
   Workflow, 
   Settings, 
   Menu,
-  X
+  X,
+  Home,
+  MessageSquare
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -19,6 +21,11 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   {
+    href: '/dashboard',
+    label: 'Dashboard',
+    icon: Home,
+  },
+  {
     href: '/create',
     label: 'Create',
     icon: FileText,
@@ -27,6 +34,11 @@ const navItems: NavItem[] = [
     href: '/work',
     label: 'Work',
     icon: Workflow,
+  },
+  {
+    href: '/rules',
+    label: 'Rules',
+    icon: MessageSquare,
   },
   {
     href: '/settings',

@@ -1,7 +1,18 @@
 import type { FeedbackParseResult } from './types';
+import { logOpenRouterCall } from './firestore';
 
 const OPENROUTER_API_KEY = import.meta.env.VITE_OPENROUTER_API_KEY;
 const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
+
+// Rate limiting configuration
+const RATE_LIMIT = {
+  requestsPerMinute: 60,
+  requestsPerHour: 1000,
+  cooldownMs: 1000
+};
+
+let requestCount = 0;
+let lastRequestTime = 0;
 
 interface OpenRouterRequest {
   model: string;
@@ -25,37 +36,235 @@ interface OpenRouterResponse {
   };
 }
 
-// Helper function to make OpenRouter API calls
-const callOpenRouter = async (request: OpenRouterRequest): Promise<OpenRouterResponse> => {
-  if (!OPENROUTER_API_KEY) {
-    throw new Error('OpenRouter API key not configured');
+interface StreamChunk {
+  choices: Array<{
+    delta: {
+      content?: string;
+    };
+    finish_reason?: string;
+  }>;
+}
+
+// Available models for different use cases
+export const OPENROUTER_MODELS = {
+  FAST: 'meta-llama/llama-3-70b-instruct',
+  QUALITY: 'openai/gpt-4o-mini',
+  CREATIVE: 'anthropic/claude-3-5-sonnet',
+  ECONOMICAL: 'meta-llama/llama-3-8b-instruct'
+} as const;
+
+// Rate limiting helper
+const checkRateLimit = (): boolean => {
+  const now = Date.now();
+  const timeSinceLastRequest = now - lastRequestTime;
+  
+  if (timeSinceLastRequest < RATE_LIMIT.cooldownMs) {
+    return false;
   }
-
-  const response = await fetch(`${OPENROUTER_BASE_URL}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${OPENROUTER_API_KEY}`,
-      'Content-Type': 'application/json',
-      'HTTP-Referer': window.location.origin,
-      'X-Title': 'AI Agent Platform MVP'
-    },
-    body: JSON.stringify(request)
-  });
-
-  if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(`OpenRouter API error: ${response.status} - ${errorData.error?.message || response.statusText}`);
-  }
-
-  return response.json();
+  
+  lastRequestTime = now;
+  requestCount++;
+  
+  return true;
 };
 
-// Generate content using meta-llama/llama-3-70b-instruct
+// Enhanced error handling
+class OpenRouterError extends Error {
+  constructor(
+    message: string,
+    public status?: number,
+    public code?: string
+  ) {
+    super(message);
+    this.name = 'OpenRouterError';
+  }
+}
+
+// Helper function to make OpenRouter API calls with enhanced error handling
+const callOpenRouter = async (
+  request: OpenRouterRequest, 
+  userId?: string
+): Promise<OpenRouterResponse> => {
+  if (!OPENROUTER_API_KEY) {
+    throw new OpenRouterError('OpenRouter API key not configured');
+  }
+
+  if (!checkRateLimit()) {
+    throw new OpenRouterError('Rate limit exceeded. Please wait a moment and try again.');
+  }
+
+  const requestTimestamp = new Date();
+  let responseTimestamp: Date;
+  let responseData: OpenRouterResponse;
+
+  try {
+    const response = await fetch(`${OPENROUTER_BASE_URL}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${OPENROUTER_API_KEY}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': window.location.origin,
+        'X-Title': 'AI Agent Platform v2'
+      },
+      body: JSON.stringify(request)
+    });
+
+    responseTimestamp = new Date();
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      const errorMessage = errorData.error?.message || response.statusText;
+      
+      if (response.status === 429) {
+        throw new OpenRouterError('Rate limit exceeded. Please try again in a moment.', 429, 'RATE_LIMIT');
+      } else if (response.status === 401) {
+        throw new OpenRouterError('Invalid API key. Please check your configuration.', 401, 'AUTH_ERROR');
+      } else if (response.status === 400) {
+        throw new OpenRouterError(`Invalid request: ${errorMessage}`, 400, 'BAD_REQUEST');
+      } else {
+        throw new OpenRouterError(`API error: ${errorMessage}`, response.status, 'API_ERROR');
+      }
+    }
+
+    responseData = await response.json();
+    
+    // Log the API call if we have a user ID
+    if (userId) {
+      try {
+        await logOpenRouterCall(
+          userId,
+          'OpenRouter',
+          request.model,
+          JSON.stringify(request.messages),
+          JSON.stringify(responseData),
+          responseData.usage?.total_tokens,
+          requestTimestamp,
+          responseTimestamp
+        );
+      } catch (logError) {
+        console.warn('Failed to log OpenRouter call:', logError);
+      }
+    }
+
+    return responseData;
+  } catch (error) {
+    responseTimestamp = new Date();
+    
+    // Log failed API calls too if we have a user ID
+    if (userId) {
+      try {
+        await logOpenRouterCall(
+          userId,
+          'OpenRouter',
+          request.model,
+          JSON.stringify(request.messages),
+          `ERROR: ${error instanceof Error ? error.message : 'Unknown error'}`,
+          undefined,
+          requestTimestamp,
+          responseTimestamp
+        );
+      } catch (logError) {
+        console.warn('Failed to log OpenRouter error:', logError);
+      }
+    }
+
+    if (error instanceof OpenRouterError) {
+      throw error;
+    }
+    throw new OpenRouterError(`Network error: ${error instanceof Error ? error.message : 'Unknown error'}`);
+  }
+};
+
+// Streaming response handler
+export const streamOpenRouter = async (
+  request: OpenRouterRequest,
+  onChunk: (content: string) => void,
+  onComplete: (fullContent: string) => void,
+  onError: (error: Error) => void
+): Promise<void> => {
+  if (!OPENROUTER_API_KEY) {
+    onError(new OpenRouterError('OpenRouter API key not configured'));
+    return;
+  }
+
+  if (!checkRateLimit()) {
+    onError(new OpenRouterError('Rate limit exceeded. Please wait a moment and try again.'));
+    return;
+  }
+
+  try {
+    const response = await fetch(`${OPENROUTER_BASE_URL}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${OPENROUTER_API_KEY}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': window.location.origin,
+        'X-Title': 'AI Agent Platform v2'
+      },
+      body: JSON.stringify({ ...request, stream: true })
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      const errorMessage = errorData.error?.message || response.statusText;
+      onError(new OpenRouterError(`API error: ${errorMessage}`, response.status));
+      return;
+    }
+
+    const reader = response.body?.getReader();
+    if (!reader) {
+      onError(new OpenRouterError('Failed to create response reader'));
+      return;
+    }
+
+    let fullContent = '';
+    const decoder = new TextDecoder();
+
+    while (true) {
+      const { done, value } = await reader.read();
+      
+      if (done) break;
+
+      const chunk = decoder.decode(value);
+      const lines = chunk.split('\n');
+
+      for (const line of lines) {
+        if (line.startsWith('data: ')) {
+          const data = line.slice(6);
+          
+          if (data === '[DONE]') {
+            onComplete(fullContent);
+            return;
+          }
+
+          try {
+            const parsed: StreamChunk = JSON.parse(data);
+            const content = parsed.choices[0]?.delta?.content;
+            
+            if (content) {
+              fullContent += content;
+              onChunk(content);
+            }
+          } catch (parseError) {
+            // Skip malformed chunks
+            continue;
+          }
+        }
+      }
+    }
+  } catch (error) {
+    onError(error instanceof Error ? error : new Error('Unknown streaming error'));
+  }
+};
+
+// Generate content using streaming with model selection
 export const generateContent = async (
   task: string,
   businessContext: string,
   rules: string[],
-  agentRole: string
+  agentRole: string,
+  model: keyof typeof OPENROUTER_MODELS = 'FAST',
+  userId?: string
 ): Promise<string> => {
   const systemPrompt = `You are a Marketing Assistant for ${businessContext}. Your role is ${agentRole}.
 
@@ -65,7 +274,7 @@ ${rules.map(rule => `- ${rule}`).join('\n')}
 Generate high-quality, engaging content that follows these rules. Format your response in markdown.`;
 
   const request: OpenRouterRequest = {
-    model: 'meta-llama/llama-3-70b-instruct',
+    model: OPENROUTER_MODELS[model],
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: task }
@@ -75,23 +284,55 @@ Generate high-quality, engaging content that follows these rules. Format your re
   };
 
   try {
-    const response = await callOpenRouter(request);
+    const response = await callOpenRouter(request, userId);
     return response.choices[0]?.message?.content || 'Failed to generate content';
   } catch (error) {
     console.error('Error generating content:', error);
-    throw new Error(`Failed to generate content: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    throw error;
   }
+};
+
+// Generate content with streaming
+export const generateContentStream = async (
+  task: string,
+  businessContext: string,
+  rules: string[],
+  agentRole: string,
+  model: keyof typeof OPENROUTER_MODELS = 'FAST',
+  onChunk: (content: string) => void,
+  onComplete: (fullContent: string) => void,
+  onError: (error: Error) => void
+): Promise<void> => {
+  const systemPrompt = `You are a Marketing Assistant for ${businessContext}. Your role is ${agentRole}.
+
+Rules to follow:
+${rules.map(rule => `- ${rule}`).join('\n')}
+
+Generate high-quality, engaging content that follows these rules. Format your response in markdown.`;
+
+  const request: OpenRouterRequest = {
+    model: OPENROUTER_MODELS[model],
+    messages: [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: task }
+    ],
+    max_tokens: 1000,
+    temperature: 0.7
+  };
+
+  await streamOpenRouter(request, onChunk, onComplete, onError);
 };
 
 // Parse feedback using openai/gpt-4o-mini with conversation history
 export const parseFeedback = async (
   feedback: string, 
-  conversationHistory: Array<{ role: 'user' | 'assistant' | 'system'; content: string }> = []
+  conversationHistory: Array<{ role: 'user' | 'assistant' | 'system'; content: string }> = [],
+  userId?: string
 ): Promise<FeedbackParseResult> => {
   const systemPrompt = `You are an AI that parses user feedback into structured rules. 
 
 Analyze the feedback and extract:
-1. Type of rule (tone, spelling, style, format, other)
+1. Type of rule (tone, spelling, style, format, structure, other)
 2. Value (what the user wants)
 3. Scope (task, agent, function, company) - choose the most appropriate scope based on the feedback
 4. Confidence (0-1)
@@ -102,11 +343,22 @@ Scope guidelines:
 - function: Applies to all marketing content
 - company: Applies to all company content
 
+Rule type guidelines:
+- tone: Feedback about voice, attitude, or emotional quality
+- spelling: Feedback about language or regional spelling preferences
+- style: Feedback about writing style or approach
+- format: Feedback about length, structure, or presentation
+- structure: Feedback about content organization, sections, conclusions, CTAs
+- other: Any other type of feedback
+
 Examples:
 - "use friendlier tone" → type: "tone", value: "friendly", scope: "task", confidence: 0.9
 - "Australian spelling" → type: "spelling", value: "Australian", scope: "company", confidence: 0.8
 - "make it shorter" → type: "format", value: "concise", scope: "task", confidence: 0.7
 - "always use formal tone" → type: "tone", value: "formal", scope: "function", confidence: 0.9
+- "do not include a conclusion" → type: "structure", value: "no conclusion", scope: "function", confidence: 0.9
+- "always end with a clear CTA" → type: "structure", value: "end with CTA", scope: "function", confidence: 0.9
+- "use bullet points" → type: "format", value: "bullet points", scope: "task", confidence: 0.8
 
 Return only a JSON object with these fields.`;
 
@@ -117,14 +369,14 @@ Return only a JSON object with these fields.`;
   ];
 
   const request: OpenRouterRequest = {
-    model: 'openai/gpt-4o-mini',
+    model: OPENROUTER_MODELS.QUALITY,
     messages,
     max_tokens: 200,
     temperature: 0.3
   };
 
   try {
-    const response = await callOpenRouter(request);
+    const response = await callOpenRouter(request, userId);
     const content = response.choices[0]?.message?.content || '{}';
     
     // Try to parse the JSON response
@@ -160,18 +412,44 @@ Return only a JSON object with these fields.`;
 // Generate clarification prompts for vague feedback with conversation history
 export const generateClarificationPrompt = async (
   feedback: string,
-  conversationHistory: Array<{ role: 'user' | 'assistant' | 'system'; content: string }> = []
+  conversationHistory: Array<{ role: 'user' | 'assistant' | 'system'; content: string }> = [],
+  userId?: string
 ): Promise<string> => {
   const systemPrompt = `You are an AI that generates clarification questions for vague feedback.
 
 If the feedback is unclear, ask a specific question to help the user clarify what they want.
 
-Examples:
+Examples of unclear feedback that need clarification:
 - "make it better" → "What specifically would you like to improve? (tone, length, style, etc.)"
 - "fix it" → "What needs to be fixed? (spelling, grammar, tone, etc.)"
 - "change the style" → "What style would you prefer? (formal, casual, professional, etc.)"
+- "improve this" → "What aspect would you like me to improve? (tone, clarity, length, etc.)"
+- "do something different" → "What specific change would you like? (structure, tone, length, etc.)"
 
-If the feedback is already clear, return "CLEAR".`;
+Examples of clear feedback that should return "CLEAR":
+- "make the tone more friendly"
+- "use Australian spelling"
+- "make it shorter"
+- "add more examples"
+- "use a more formal tone"
+- "make it more concise"
+- "do not include a conclusion"
+- "always end with a clear CTA"
+- "use bullet points instead of paragraphs"
+- "include more statistics"
+- "write in third person"
+- "use active voice"
+- "avoid jargon"
+- "make it more conversational"
+- "add a call-to-action at the end"
+
+The feedback is CLEAR if it specifies:
+1. A specific structural change (like "no conclusion", "add CTA", "use bullet points")
+2. A specific tone or style preference (like "more formal", "friendly tone")
+3. A specific format preference (like "shorter", "more concise", "add examples")
+4. A specific writing rule (like "use active voice", "avoid jargon")
+
+If the feedback is already clear and specific, return exactly "CLEAR".`;
 
   const messages = [
     { role: 'system' as const, content: systemPrompt },
@@ -180,16 +458,23 @@ If the feedback is already clear, return "CLEAR".`;
   ];
 
   const request: OpenRouterRequest = {
-    model: 'openai/gpt-4o-mini',
+    model: OPENROUTER_MODELS.QUALITY,
     messages,
     max_tokens: 100,
     temperature: 0.3
   };
 
   try {
-    const response = await callOpenRouter(request);
+    const response = await callOpenRouter(request, userId);
     const content = response.choices[0]?.message?.content || '';
-    return content.trim();
+    const trimmedContent = content.trim();
+    
+    // Ensure we return CLEAR for clear feedback
+    if (trimmedContent === 'CLEAR' || trimmedContent.toLowerCase().includes('clear')) {
+      return 'CLEAR';
+    }
+    
+    return trimmedContent;
   } catch (error) {
     console.error('Error generating clarification:', error);
     return 'Could you please be more specific about what you would like to change?';
@@ -197,12 +482,12 @@ If the feedback is already clear, return "CLEAR".`;
 };
 
 // Generate title for content
-export const generateTitle = async (content: string): Promise<string> => {
+export const generateTitle = async (content: string, userId?: string): Promise<string> => {
   const systemPrompt = `Generate a concise, engaging title for the following content. 
 The title should be 3-8 words and capture the main topic or theme.`;
 
   const request: OpenRouterRequest = {
-    model: 'meta-llama/llama-3-70b-instruct',
+    model: OPENROUTER_MODELS.FAST,
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: content.substring(0, 500) } // Use first 500 chars for title generation
@@ -212,11 +497,56 @@ The title should be 3-8 words and capture the main topic or theme.`;
   };
 
   try {
-    const response = await callOpenRouter(request);
+    const response = await callOpenRouter(request, userId);
     const title = response.choices[0]?.message?.content || 'Untitled';
     return title.trim().replace(/^["']|["']$/g, ''); // Remove quotes if present
   } catch (error) {
     console.error('Error generating title:', error);
     return 'Untitled';
   }
+};
+
+// Generate sample content for onboarding
+export const generateSampleContent = async (
+  businessContext: string,
+  agentRole: string,
+  rules: string[],
+  userId?: string
+): Promise<string> => {
+  const systemPrompt = `You are a Marketing Assistant for ${businessContext}. Your role is ${agentRole}.
+
+Rules to follow:
+${rules.map(rule => `- ${rule}`).join('\n')}
+
+Generate a sample piece of content that demonstrates your capabilities. This should be engaging, professional, and follow all the specified rules. Format in markdown.`;
+
+  const request: OpenRouterRequest = {
+    model: OPENROUTER_MODELS.QUALITY,
+    messages: [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: 'Create a sample piece of content that showcases your writing style and follows the established rules.' }
+    ],
+    max_tokens: 500,
+    temperature: 0.7
+  };
+
+  try {
+    const response = await callOpenRouter(request, userId);
+    return response.choices[0]?.message?.content || 'Sample content generation failed';
+  } catch (error) {
+    console.error('Error generating sample content:', error);
+    throw error;
+  }
+};
+
+// Get model information
+export const getModelInfo = (model: keyof typeof OPENROUTER_MODELS) => {
+  const modelMap = {
+    FAST: { name: 'Llama 3 70B', speed: 'Fast', quality: 'Good', cost: 'Low' },
+    QUALITY: { name: 'GPT-4o Mini', speed: 'Medium', quality: 'Excellent', cost: 'Medium' },
+    CREATIVE: { name: 'Claude 3.5 Sonnet', speed: 'Medium', quality: 'Excellent', cost: 'High' },
+    ECONOMICAL: { name: 'Llama 3 8B', speed: 'Very Fast', quality: 'Good', cost: 'Very Low' }
+  };
+  
+  return modelMap[model];
 }; 

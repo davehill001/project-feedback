@@ -33,6 +33,7 @@ import { z } from 'zod';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Send, MessageCircle, RefreshCw, X, ChevronDown, ChevronUp } from 'lucide-react';
+import { ScopeSelection } from './ScopeSelection';
 
 const feedbackSchema = z.object({
   message: z.string().min(1, 'Please enter your feedback').max(500, 'Feedback is too long'),
@@ -66,6 +67,7 @@ const FeedbackChat: React.FC<FeedbackChatProps> = ({
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [appliedRules, setAppliedRules] = useState<string>('');
   const [ruleConflicts, setRuleConflicts] = useState<string[]>([]);
+  const [selectedTopic, setSelectedTopic] = useState<string>('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
 
@@ -293,6 +295,12 @@ What would you like to change?`,
         });
       } else {
         console.log('Processing clear feedback');
+        
+        // Extract topics from feedback for better scope guessing
+        const { extractTopicsFromTask } = await import('@/lib/topicDetection');
+        const extractedTopics = extractTopicsFromTask(data.message);
+        console.log('Extracted topics from feedback:', extractedTopics);
+        
         // Create parsed rule object
         const parsedRule = {
           type: parsedResult.type,
@@ -301,14 +309,26 @@ What would you like to change?`,
           confidence: parsedResult.confidence,
         };
 
+        // If topics were detected and scope is not already topic, suggest topic scope
+        if (extractedTopics.length > 0 && parsedResult.scope !== 'topic') {
+          parsedRule.scope = 'topic';
+          setSelectedTopic(extractedTopics[0]); // Set the first detected topic
+        }
+
         // Detect conflicts
         const conflicts = await detectConflicts(parsedRule);
         console.log('Detected conflicts:', conflicts.length);
 
+        // Create scope-specific message
+        let scopeMessage = `${parsedResult.scope} level content`;
+        if (parsedRule.scope === 'topic' && extractedTopics.length > 0) {
+          scopeMessage = `content about ${extractedTopics[0]}`;
+        }
+
         // Add assistant message with parsed rule
         addMessage({
           type: 'assistant',
-          content: `I understand you want to change the ${parsedResult.type} to "${parsedResult.value}". This will apply to ${parsedResult.scope} level content.`,
+          content: `I understand you want to change the ${parsedResult.type} to "${parsedResult.value}". This will apply to ${scopeMessage}.`,
           parsedRule,
           conflicts: conflicts.length > 0 ? conflicts : undefined,
         });
@@ -318,9 +338,10 @@ What would you like to change?`,
           artifactId: artifact.id,
           ruleType: parsedResult.type,
           ruleValue: parsedResult.value,
-          ruleScope: parsedResult.scope,
+          ruleScope: parsedRule.scope,
           confidence: parsedResult.confidence,
           conflicts: conflicts.length,
+          extractedTopics,
         });
       }
 
@@ -367,6 +388,10 @@ What would you like to change?`,
     }
   };
 
+  const handleTopicChange = (topic: string) => {
+    setSelectedTopic(topic);
+  };
+
   const handleConflictResolution = async (resolution: ConflictResolution) => {
     const lastMessage = messages[messages.length - 1];
     if (!lastMessage || !lastMessage.parsedRule) return;
@@ -407,6 +432,13 @@ What would you like to change?`,
         taskId: artifact.taskId,
       };
 
+      // Handle topic scope
+      if (ruleData.scope === 'topic' && selectedTopic) {
+        const { ensureTopicExists } = await import('@/lib/topicDetection');
+        const topicId = await ensureTopicExists(artifact.businessId, selectedTopic);
+        ruleData.topicId = topicId;
+      }
+
       // Handle conflict resolution
       if (message.conflictResolution === 'apply-to-task-only') {
         ruleData.scope = 'task';
@@ -416,9 +448,12 @@ What would you like to change?`,
       const ruleId = await createRule(ruleData);
 
       // Add success message
+      const scopeLabel = ruleData.scope === 'topic' && selectedTopic 
+        ? `topic (${selectedTopic})` 
+        : ruleData.scope;
       addMessage({
         type: 'assistant',
-        content: `✅ Rule applied: ${message.parsedRule.type} = "${message.parsedRule.value}" (${ruleData.scope} level)`,
+        content: `✅ Rule applied: ${message.parsedRule.type} = "${message.parsedRule.value}" (${scopeLabel} level)`,
       });
 
       // Log rule creation
@@ -428,6 +463,7 @@ What would you like to change?`,
         ruleType: ruleData.type,
         ruleValue: ruleData.value,
         ruleScope: ruleData.scope,
+        topicId: ruleData.topicId,
       });
 
       // Show regeneration prompt
@@ -466,12 +502,22 @@ What would you like to change?`,
         taskId: artifact.taskId,
       };
 
+      // Handle topic scope
+      if (ruleData.scope === 'topic' && selectedTopic) {
+        const { ensureTopicExists } = await import('@/lib/topicDetection');
+        const topicId = await ensureTopicExists(artifact.businessId, selectedTopic);
+        ruleData.topicId = topicId;
+      }
+
       const ruleId = await createRule(ruleData);
 
       // Add success message
+      const scopeLabel = ruleData.scope === 'topic' && selectedTopic 
+        ? `topic (${selectedTopic})` 
+        : ruleData.scope;
       addMessage({
         type: 'assistant',
-        content: `✅ Rule saved: ${message.parsedRule.type} = "${message.parsedRule.value}" (${ruleData.scope} level)`,
+        content: `✅ Rule saved: ${message.parsedRule.type} = "${message.parsedRule.value}" (${scopeLabel} level)`,
       });
 
       // Log rule creation
@@ -481,6 +527,7 @@ What would you like to change?`,
         ruleType: ruleData.type,
         ruleValue: ruleData.value,
         ruleScope: ruleData.scope,
+        topicId: ruleData.topicId,
       });
 
     } catch (error) {
@@ -680,6 +727,20 @@ ${artifact.content}`;
             </div>
           )}
           
+          {/* Scope Selection UI */}
+          {message.parsedRule && !message.scopeSelection && (
+            <div className="mt-3">
+              <ScopeSelection
+                businessId={artifact.businessId}
+                selectedScope={message.parsedRule.scope}
+                selectedTopic={selectedTopic}
+                onScopeChange={handleScopeSelection}
+                onTopicChange={handleTopicChange}
+                className="max-w-full"
+              />
+            </div>
+          )}
+          
           {/* Show conflicts if available */}
           {message.conflicts && message.conflicts.length > 0 && (
             <div className="mt-2 p-2 bg-yellow-100 border border-yellow-200 rounded text-xs">
@@ -693,7 +754,7 @@ ${artifact.content}`;
           )}
           
           {/* Action buttons for parsed rules */}
-          {message.parsedRule && !message.conflicts && (
+          {message.parsedRule && !message.conflicts && message.scopeSelection && (
             <div className="mt-2 flex gap-2">
               <Button
                 size="sm"

@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { useToast } from '@/components/ui/use-toast';
-import { getRulesByScope, getAgentsByBusiness, updateRule, deleteRule, getAllRulesByBusiness } from '@/lib/firestore';
+import { getRulesByScope, getAgentsByBusiness, updateRule, deleteRule, getAllRulesByBusiness, getTopicsByBusiness } from '@/lib/firestore';
 import { 
   Search, 
   Filter, 
@@ -22,26 +22,27 @@ import {
   CheckCircle,
   AlertCircle,
   Settings,
-  MessageSquare
+  MessageSquare,
+  Tag
 } from 'lucide-react';
-import type { Rule, Agent } from '@/lib/types';
-
-type RuleScope = 'task' | 'agent' | 'function' | 'company';
+import type { Rule, Agent, Topic, RuleScope } from '@/lib/types';
 
 interface RulesTableProps {
   rules: Rule[];
+  topics: Topic[];
   onEdit: (rule: Rule) => void;
   onDelete: (ruleId: string) => void;
   onApplyToAgent: (rule: Rule) => void;
 }
 
-const RulesTable: React.FC<RulesTableProps> = ({ rules, onEdit, onDelete, onApplyToAgent }) => {
+const RulesTable: React.FC<RulesTableProps> = ({ rules, topics, onEdit, onDelete, onApplyToAgent }) => {
   const getScopeBadgeVariant = (scope: RuleScope) => {
     switch (scope) {
       case 'company': return 'default';
       case 'function': return 'secondary';
       case 'agent': return 'outline';
       case 'task': return 'destructive';
+      case 'topic': return 'default';
       default: return 'secondary';
     }
   };
@@ -56,6 +57,12 @@ const RulesTable: React.FC<RulesTableProps> = ({ rules, onEdit, onDelete, onAppl
     }
   };
 
+  const getTopicName = (topicId: string | undefined) => {
+    if (!topicId) return '';
+    const topic = topics.find(t => t.id === topicId);
+    return topic?.name || '';
+  };
+
   return (
     <div className="rounded-md border">
       <Table>
@@ -64,6 +71,7 @@ const RulesTable: React.FC<RulesTableProps> = ({ rules, onEdit, onDelete, onAppl
             <TableHead>Type</TableHead>
             <TableHead>Value</TableHead>
             <TableHead>Scope</TableHead>
+            <TableHead>Topic</TableHead>
             <TableHead>Created</TableHead>
             <TableHead className="text-right">Actions</TableHead>
           </TableRow>
@@ -86,6 +94,16 @@ const RulesTable: React.FC<RulesTableProps> = ({ rules, onEdit, onDelete, onAppl
                 <Badge variant={getScopeBadgeVariant(rule.scope)}>
                   {rule.scope}
                 </Badge>
+              </TableCell>
+              <TableCell>
+                {rule.scope === 'topic' && rule.topicId ? (
+                  <div className="flex items-center gap-2">
+                    <Tag className="h-3 w-3" />
+                    <span className="text-sm">{getTopicName(rule.topicId)}</span>
+                  </div>
+                ) : (
+                  <span className="text-muted-foreground text-sm">-</span>
+                )}
               </TableCell>
               <TableCell>
                 {new Date(rule.createdAt).toLocaleDateString()}
@@ -130,6 +148,7 @@ const Rules: React.FC = () => {
   
   const [rules, setRules] = useState<Rule[]>([]);
   const [agents, setAgents] = useState<Agent[]>([]);
+  const [topics, setTopics] = useState<Topic[]>([]);
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [scopeFilter, setScopeFilter] = useState<RuleScope | 'all'>('all');
@@ -147,17 +166,31 @@ const Rules: React.FC = () => {
       try {
         setIsLoadingData(true);
         
-        // Load all rules for the business
-        const [allRules, userAgents] = await Promise.all([
-          getAllRulesByBusiness(user.uid),
-          getAgentsByBusiness(user.uid)
-        ]);
+        // Load all rules, agents, and topics for the business
+        try {
+          const allRules = await getAllRulesByBusiness(user.uid);
+          console.log('Loaded rules:', allRules.length, 'rules');
+          console.log('Rules details:', allRules.map(r => ({ id: r.id, type: r.type, scope: r.scope, value: r.value, businessId: r.businessId })));
+          setRules(allRules);
+        } catch (error) {
+          console.error('Error loading rules:', error);
+        }
         
-        console.log('Loaded rules:', allRules.length, 'rules');
-        console.log('Rules details:', allRules.map(r => ({ id: r.id, type: r.type, scope: r.scope, value: r.value })));
+        try {
+          const userAgents = await getAgentsByBusiness(user.uid);
+          console.log('Loaded agents:', userAgents.length, 'agents');
+          setAgents(userAgents);
+        } catch (error) {
+          console.error('Error loading agents:', error);
+        }
         
-        setRules(allRules);
-        setAgents(userAgents);
+        try {
+          const businessTopics = await getTopicsByBusiness(user.uid);
+          console.log('Loaded topics:', businessTopics.length, 'topics');
+          setTopics(businessTopics);
+        } catch (error) {
+          console.error('Error loading topics:', error);
+        }
       } catch (error) {
         console.error('Error loading rules data:', error);
         toast({
@@ -241,10 +274,13 @@ const Rules: React.FC = () => {
 
   const handleExportRules = () => {
     const csvContent = [
-      'Type,Value,Scope,Created',
-      ...filteredRules.map(rule => 
-        `${rule.type},"${rule.value}",${rule.scope},${new Date(rule.createdAt).toLocaleDateString()}`
-      )
+      'Type,Value,Scope,Topic,Created',
+      ...filteredRules.map(rule => {
+        const topicName = rule.scope === 'topic' && rule.topicId 
+          ? topics.find(t => t.id === rule.topicId)?.name || ''
+          : '';
+        return `${rule.type},"${rule.value}",${rule.scope},"${topicName}",${new Date(rule.createdAt).toLocaleDateString()}`;
+      })
     ].join('\n');
 
     const blob = new Blob([csvContent], { type: 'text/csv' });
@@ -331,6 +367,7 @@ const Rules: React.FC = () => {
                   <SelectItem value="function">Function</SelectItem>
                   <SelectItem value="agent">Agent</SelectItem>
                   <SelectItem value="task">Task</SelectItem>
+                  <SelectItem value="topic">Topic</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -376,6 +413,7 @@ const Rules: React.FC = () => {
           ) : (
             <RulesTable
               rules={filteredRules}
+              topics={topics}
               onEdit={handleEditRule}
               onDelete={handleDeleteRule}
               onApplyToAgent={handleApplyToAgent}
@@ -429,9 +467,27 @@ const Rules: React.FC = () => {
                     <SelectItem value="function">Function</SelectItem>
                     <SelectItem value="agent">Agent</SelectItem>
                     <SelectItem value="task">Task</SelectItem>
+                    <SelectItem value="topic">Topic</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
+              {editingRule.scope === 'topic' && (
+                <div className="space-y-2">
+                  <Label htmlFor="edit-topic">Topic</Label>
+                  <Select defaultValue={editingRule.topicId}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select a topic" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {topics.map((topic) => (
+                        <SelectItem key={topic.id} value={topic.id}>
+                          {topic.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
               <div className="flex justify-end gap-2">
                 <Button variant="outline" onClick={() => setIsEditDialogOpen(false)}>
                   Cancel
@@ -463,6 +519,14 @@ const Rules: React.FC = () => {
                   <span className="font-medium capitalize">{applyingRule.type}</span>
                 </div>
                 <p className="text-sm text-muted-foreground">{applyingRule.value}</p>
+                {applyingRule.scope === 'topic' && applyingRule.topicId && (
+                  <div className="flex items-center gap-2 mt-2">
+                    <Tag className="h-3 w-3" />
+                    <span className="text-xs text-muted-foreground">
+                      Topic: {topics.find(t => t.id === applyingRule.topicId)?.name}
+                    </span>
+                  </div>
+                )}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="select-agent">Select Agent</Label>

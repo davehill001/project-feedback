@@ -179,12 +179,19 @@ export const getAllRulesByBusiness = async (businessId: string): Promise<Rule[]>
   );
   
   const querySnapshot = await getDocs(q);
-  const rules = querySnapshot.docs.map(doc => 
-    convertTimestamps({ id: doc.id, ...doc.data() }) as unknown as Rule
-  );
+  console.log('Query snapshot size:', querySnapshot.size);
+  console.log('Query snapshot empty:', querySnapshot.empty);
+  
+  const rules = querySnapshot.docs.map(doc => {
+    const data = doc.data();
+    console.log('Raw rule data:', { id: doc.id, ...data });
+    const converted = convertTimestamps({ id: doc.id, ...data });
+    console.log('Converted rule data:', converted);
+    return converted as unknown as Rule;
+  });
   
   console.log('Found rules in database:', rules.length, 'rules');
-  console.log('Rule details:', rules.map(r => ({ id: r.id, type: r.type, scope: r.scope, value: r.value })));
+  console.log('Rule details:', rules.map(r => ({ id: r.id, type: r.type, scope: r.scope, value: r.value, businessId: r.businessId })));
   
   return rules;
 };

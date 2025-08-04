@@ -5,6 +5,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useToast } from '@/components/ui/use-toast';
 import { getMetricsByUser, getLogsByUser, getBusiness } from '@/lib/firestore';
 import { 
@@ -16,7 +18,11 @@ import {
   LogIn,
   AlertTriangle,
   Info,
-  XCircle
+  XCircle,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  ExternalLink
 } from 'lucide-react';
 import type { Metric, Log, Business } from '@/lib/types';
 
@@ -40,6 +46,7 @@ const Settings: React.FC = () => {
   const [isLoadingMetrics, setIsLoadingMetrics] = useState(false);
   const [isLoadingLogs, setIsLoadingLogs] = useState(false);
   const [logFilter, setLogFilter] = useState<'all' | 'info' | 'warning' | 'error'>('all');
+  const [expandedLogs, setExpandedLogs] = useState<Set<string>>(new Set());
 
   // Load data when user completes onboarding
   useEffect(() => {
@@ -149,6 +156,61 @@ const Settings: React.FC = () => {
 
   const formatTimestamp = (date: Date) => {
     return new Date(date).toLocaleString();
+  };
+
+  const toggleLogExpansion = (logId: string) => {
+    const newExpanded = new Set(expandedLogs);
+    if (newExpanded.has(logId)) {
+      newExpanded.delete(logId);
+    } else {
+      newExpanded.add(logId);
+    }
+    setExpandedLogs(newExpanded);
+  };
+
+  const copyToClipboard = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast({
+        title: 'Copied!',
+        description: 'Text copied to clipboard',
+      });
+    } catch (error) {
+      console.error('Failed to copy:', error);
+    }
+  };
+
+  const formatPromptDetails = (log: Log) => {
+    if (!log.promptDetails) return null;
+
+    try {
+      const { model, prompt, response, tokensUsed, requestTimestamp, responseTimestamp } = log.promptDetails;
+      
+      // Ensure timestamps are Date objects
+      const requestTime = requestTimestamp instanceof Date ? requestTimestamp : new Date(requestTimestamp);
+      const responseTime = responseTimestamp instanceof Date ? responseTimestamp : new Date(responseTimestamp);
+      
+      // Validate that we have valid dates
+      if (isNaN(requestTime.getTime()) || isNaN(responseTime.getTime())) {
+        console.warn('Invalid timestamps in log:', log.id);
+        return null;
+      }
+      
+      const duration = responseTime.getTime() - requestTime.getTime();
+
+      return {
+        model,
+        prompt: typeof prompt === 'string' ? prompt : JSON.stringify(prompt, null, 2),
+        response: typeof response === 'string' ? response : JSON.stringify(response, null, 2),
+        tokensUsed,
+        duration,
+        requestTimestamp: requestTime,
+        responseTimestamp: responseTime
+      };
+    } catch (error) {
+      console.error('Error formatting prompt details for log:', log.id, error);
+      return null;
+    }
   };
 
   // Show loading state while checking onboarding
@@ -328,25 +390,115 @@ const Settings: React.FC = () => {
                           <TableHead>Component</TableHead>
                           <TableHead>Message</TableHead>
                           <TableHead className="w-32">Time</TableHead>
+                          <TableHead className="w-16">Details</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {filteredLogs.map((log) => (
-                          <TableRow key={log.id}>
-                            <TableCell>
-                              {getLogIcon(log.level)}
-                            </TableCell>
-                            <TableCell className="font-medium">
-                              {log.component}
-                            </TableCell>
-                            <TableCell className="max-w-md truncate">
-                              {log.message}
-                            </TableCell>
-                            <TableCell className="text-xs text-muted-foreground">
-                              {formatTimestamp(log.createdAt)}
-                            </TableCell>
-                          </TableRow>
-                        ))}
+                        {filteredLogs.map((log) => {
+                          const promptDetails = formatPromptDetails(log);
+                          const isExpanded = expandedLogs.has(log.id);
+                          
+                          return (
+                            <React.Fragment key={log.id}>
+                              <TableRow>
+                                <TableCell>
+                                  {getLogIcon(log.level)}
+                                </TableCell>
+                                <TableCell className="font-medium">
+                                  {log.component}
+                                </TableCell>
+                                <TableCell className="max-w-md truncate">
+                                  {log.message}
+                                </TableCell>
+                                <TableCell className="text-xs text-muted-foreground">
+                                  {formatTimestamp(log.createdAt)}
+                                </TableCell>
+                                <TableCell>
+                                  {promptDetails && (
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => toggleLogExpansion(log.id)}
+                                      className="h-6 w-6 p-0"
+                                    >
+                                      {isExpanded ? (
+                                        <ChevronDown className="h-4 w-4" />
+                                      ) : (
+                                        <ChevronRight className="h-4 w-4" />
+                                      )}
+                                    </Button>
+                                  )}
+                                </TableCell>
+                              </TableRow>
+                              {promptDetails && isExpanded && (
+                                <TableRow>
+                                  <TableCell colSpan={5} className="p-0">
+                                    <div className="bg-muted/50 p-4 space-y-4">
+                                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div>
+                                          <h4 className="font-medium text-sm mb-2 flex items-center gap-2">
+                                            <ExternalLink className="h-4 w-4" />
+                                            Model & Timing
+                                          </h4>
+                                          <div className="space-y-1 text-xs">
+                                            <div><strong>Model:</strong> {promptDetails.model}</div>
+                                            <div><strong>Tokens Used:</strong> {promptDetails.tokensUsed || 'N/A'}</div>
+                                            <div><strong>Duration:</strong> {promptDetails.duration}ms</div>
+                                            <div><strong>Request Time:</strong> {formatTimestamp(promptDetails.requestTimestamp)}</div>
+                                            <div><strong>Response Time:</strong> {formatTimestamp(promptDetails.responseTimestamp)}</div>
+                                          </div>
+                                        </div>
+                                        <div>
+                                          <h4 className="font-medium text-sm mb-2 flex items-center gap-2">
+                                            <Copy className="h-4 w-4" />
+                                            Actions
+                                          </h4>
+                                          <div className="space-y-2">
+                                            <Button
+                                              variant="outline"
+                                              size="sm"
+                                              onClick={() => copyToClipboard(promptDetails.prompt)}
+                                              className="w-full"
+                                            >
+                                              Copy Prompt
+                                            </Button>
+                                            <Button
+                                              variant="outline"
+                                              size="sm"
+                                              onClick={() => copyToClipboard(promptDetails.response)}
+                                              className="w-full"
+                                            >
+                                              Copy Response
+                                            </Button>
+                                          </div>
+                                        </div>
+                                      </div>
+                                      
+                                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                                        <div>
+                                          <h4 className="font-medium text-sm mb-2">Prompt</h4>
+                                          <div className="bg-background p-3 rounded border text-xs font-mono max-h-40 overflow-y-auto">
+                                            <pre className="whitespace-pre-wrap break-words">
+                                              {promptDetails.prompt}
+                                            </pre>
+                                          </div>
+                                        </div>
+                                        <div>
+                                          <h4 className="font-medium text-sm mb-2">Response</h4>
+                                          <div className="bg-background p-3 rounded border text-xs font-mono max-h-40 overflow-y-auto">
+                                            <pre className="whitespace-pre-wrap break-words">
+                                              {promptDetails.response}
+                                            </pre>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </TableCell>
+                                </TableRow>
+                              )}
+                            </React.Fragment>
+                          );
+                        })}
                       </TableBody>
                     </Table>
                   </div>

@@ -9,8 +9,8 @@ const Index = () => {
   useEffect(() => {
     if (!loading) {
       if (user) {
-        // User is authenticated, redirect to create page
-        navigate('/create');
+        // User is authenticated, redirect to dashboard
+        navigate('/dashboard');
       } else {
         // User is not authenticated, redirect to login
         navigate('/login');
