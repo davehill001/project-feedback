@@ -787,24 +787,6 @@ ${artifact.content}`;
           </div>
         </div>
         
-        {/* Applied Rules Display */}
-        {appliedRules && appliedRules !== 'No rules applied' && (
-          <div className="text-xs text-muted-foreground bg-muted p-2 rounded">
-            <strong>Applied Rules:</strong> {appliedRules}
-          </div>
-        )}
-        
-        {/* Rule Conflicts Display */}
-        {ruleConflicts.length > 0 && (
-          <div className="text-xs text-amber-600 bg-amber-50 p-2 rounded border border-amber-200">
-            <strong>Conflicts Resolved:</strong>
-            {ruleConflicts.map((conflict, index) => (
-              <div key={index} className="mt-1">
-                ⚠️ {conflict}
-              </div>
-            ))}
-          </div>
-        )}
       </CardHeader>
 
       <CardContent className="flex-1 flex flex-col min-h-0">
