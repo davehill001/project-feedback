@@ -278,11 +278,6 @@ const TaskSubmission: React.FC<TaskSubmissionProps> = ({ onTaskComplete }) => {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <span>Create Content</span>
-          {appliedRules && (
-            <Badge variant="secondary" className="text-xs">
-              {appliedRules}
-            </Badge>
-          )}
         </CardTitle>
       </CardHeader>
       <CardContent>

@@ -762,11 +762,6 @@ ${artifact.content}`;
           <CardTitle className="flex items-center gap-2 text-lg">
             <MessageCircle className="w-5 h-5" />
             {cardTitle}
-            {appliedRules && appliedRules !== 'No rules applied' && (
-              <Badge variant="secondary" className="text-xs">
-                {appliedRules}
-              </Badge>
-            )}
           </CardTitle>
           <div className="flex items-center gap-2">
             {onToggleCollapse && (

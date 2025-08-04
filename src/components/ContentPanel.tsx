@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Copy, Download, RefreshCw, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Copy, Download, RefreshCw, ChevronLeft, ChevronRight, CheckCircle } from 'lucide-react';
 import { useToast } from '@/components/ui/use-toast';
+import { SuccessAnimation } from '@/components/ui/success-animation';
+import RuleApplicationIndicator from '@/components/RuleApplicationIndicator';
 import type { Artifact } from '@/lib/types';
 
 interface ContentPanelProps {
@@ -26,6 +28,25 @@ const ContentPanel: React.FC<ContentPanelProps> = ({
   const { toast } = useToast();
   const [isCopying, setIsCopying] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [showUpdateIndicator, setShowUpdateIndicator] = useState(false);
+  const [isRegenerating, setIsRegenerating] = useState(false);
+  const [showSuccessAnimation, setShowSuccessAnimation] = useState(false);
+
+  // Show update indicator when artifact is updated
+  useEffect(() => {
+    if (artifact.updatedAt) {
+      setShowUpdateIndicator(true);
+      setShowSuccessAnimation(true);
+      
+      const timer = setTimeout(() => setShowUpdateIndicator(false), 3000);
+      const successTimer = setTimeout(() => setShowSuccessAnimation(false), 2000);
+      
+      return () => {
+        clearTimeout(timer);
+        clearTimeout(successTimer);
+      };
+    }
+  }, [artifact.updatedAt]);
 
   const handleCopy = async () => {
     try {
@@ -71,6 +92,15 @@ const ContentPanel: React.FC<ContentPanelProps> = ({
       });
     } finally {
       setIsDownloading(false);
+    }
+  };
+
+  const handleRegenerate = async () => {
+    setIsRegenerating(true);
+    try {
+      await onRegenerate(artifact.id);
+    } finally {
+      setIsRegenerating(false);
     }
   };
 
@@ -133,100 +163,126 @@ const ContentPanel: React.FC<ContentPanelProps> = ({
   }
 
   return (
-    <div className="h-full flex flex-col">
-      {/* Content Header */}
-      <div className="flex items-center justify-between p-4 border-b bg-background flex-shrink-0">
-        <div className="flex items-center gap-2">
-          <h3 className="text-lg font-semibold">{artifact.title}</h3>
-          <Badge 
-            variant="outline" 
-            className={`flex items-center gap-1 ${getStatusColor()}`}
-          >
-            {getStatusIcon()}
-            {artifact.status}
-          </Badge>
-          {artifact.rulesApplied && artifact.rulesApplied.length > 0 && (
-            <Badge variant="secondary" className="text-xs">
-              {artifact.rulesApplied.length} rules
-            </Badge>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          {!isMobile && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={onToggleCollapse}
+    <>
+      <SuccessAnimation 
+        isVisible={showSuccessAnimation} 
+        message="Content Updated!" 
+      />
+      
+      <div className="h-full flex flex-col">
+        {/* Content Header */}
+        <div className="flex items-center justify-between p-4 border-b bg-background flex-shrink-0 relative">
+          <div className="flex items-center gap-2">
+            <h3 className="text-lg font-semibold">{artifact.title}</h3>
+            <Badge 
+              variant="outline" 
+              className={`flex items-center gap-1 ${getStatusColor()}`}
             >
-              <ChevronLeft className="w-4 h-4" />
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {/* Content Body - Scrollable */}
-      <div className="flex-1 overflow-y-auto">
-        <div className="p-6">
-          <div className="prose prose-sm max-w-none">
-            <ReactMarkdown>{artifact.content}</ReactMarkdown>
+              {getStatusIcon()}
+              {artifact.status}
+            </Badge>
+          </div>
+          <div className="flex items-center gap-2">
+            {!isMobile && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={onToggleCollapse}
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </Button>
+            )}
           </div>
           
-          {/* Rules Applied */}
-          {artifact.rulesApplied && artifact.rulesApplied.length > 0 && (
-            <div className="mt-6 pt-4 border-t">
-              <h4 className="text-sm font-medium mb-2">Rules Applied:</h4>
-              <div className="flex flex-wrap gap-2">
-                {artifact.rulesApplied.map((rule, index) => (
-                  <Badge key={index} variant="outline" className="text-xs">
-                    {rule.type}: {rule.value}
-                  </Badge>
-                ))}
-              </div>
+          {/* Update Indicator */}
+          {showUpdateIndicator && (
+            <div className="absolute top-2 right-2 bg-green-100 text-green-800 px-2 py-1 rounded text-xs flex items-center gap-1">
+              <CheckCircle className="w-3 h-3" />
+              Updated
             </div>
           )}
-          
-          {/* Creation Info */}
-          <div className="mt-4 text-xs text-muted-foreground">
-            Created on {formatDate(artifact.createdAt)}
+        </div>
+
+        {/* Content Body - Scrollable */}
+        <div className="flex-1 overflow-y-auto">
+          <div className="p-6">
+            {/* Loading state during regeneration */}
+            {isRegenerating && (
+              <div className="flex items-center justify-center p-4 mb-4 bg-blue-50 rounded-lg">
+                <div className="w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin mr-2"></div>
+                <span className="text-sm text-blue-700">Updating content...</span>
+              </div>
+            )}
+            
+            <div className="prose prose-sm max-w-none">
+              <ReactMarkdown>{artifact.content}</ReactMarkdown>
+            </div>
+            
+            {/* Rules Applied */}
+            {artifact.rulesApplied && artifact.rulesApplied.length > 0 && (
+              <div className="mt-6 pt-4 border-t">
+                <RuleApplicationIndicator 
+                  rules={artifact.rulesApplied}
+                  showDetails={true}
+                  className="mb-4"
+                />
+              </div>
+            )}
+            
+            {/* Creation Info */}
+            <div className="mt-4 text-xs text-muted-foreground">
+              Created on {formatDate(artifact.createdAt)}
+              {artifact.updatedAt && artifact.updatedAt !== artifact.createdAt && (
+                <span className="ml-2">
+                  • Updated on {formatDate(artifact.updatedAt)}
+                </span>
+              )}
+              {artifact.regenerationCount && artifact.regenerationCount > 0 && (
+                <span className="ml-2">
+                  • Regenerated {artifact.regenerationCount} time{artifact.regenerationCount !== 1 ? 's' : ''}
+                </span>
+              )}
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* Content Actions - Fixed Bottom */}
-      <div className="flex items-center gap-2 p-4 border-t bg-background flex-shrink-0">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleCopy}
-          disabled={isCopying}
-          className="flex items-center gap-2"
-        >
-          <Copy className="w-4 h-4" />
-          {isCopying ? 'Copying...' : 'Copy'}
-        </Button>
-        
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleDownload}
-          disabled={isDownloading}
-          className="flex items-center gap-2"
-        >
-          <Download className="w-4 h-4" />
-          {isDownloading ? 'Downloading...' : 'Download'}
-        </Button>
-        
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => onRegenerate(artifact.id)}
-          className="flex items-center gap-2"
-        >
-          <RefreshCw className="w-4 h-4" />
-          Regenerate
-        </Button>
+        {/* Content Actions - Fixed Bottom */}
+        <div className="flex items-center gap-2 p-4 border-t bg-background flex-shrink-0">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleCopy}
+            disabled={isCopying}
+            className="flex items-center gap-2"
+          >
+            <Copy className="w-4 h-4" />
+            {isCopying ? 'Copying...' : 'Copy'}
+          </Button>
+          
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleDownload}
+            disabled={isDownloading}
+            className="flex items-center gap-2"
+          >
+            <Download className="w-4 h-4" />
+            {isDownloading ? 'Downloading...' : 'Download'}
+          </Button>
+          
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleRegenerate}
+            disabled={isRegenerating}
+            className="flex items-center gap-2"
+          >
+            <RefreshCw className={`w-4 h-4 ${isRegenerating ? 'animate-spin' : ''}`} />
+            {isRegenerating ? 'Updating...' : 'Regenerate'}
+          </Button>
+        </div>
       </div>
-    </div>
+    </>
   );
 };
 
