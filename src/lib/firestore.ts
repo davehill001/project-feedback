@@ -12,7 +12,8 @@ import {
   limit,
   serverTimestamp,
   Timestamp,
-  setDoc
+  setDoc,
+  onSnapshot
 } from 'firebase/firestore';
 import { db } from './firebase';
 import type { 
@@ -24,17 +25,34 @@ import type {
   Artifact, 
   Log, 
   Metric, 
-  Settings 
+  Settings,
+  ArtifactVersion
 } from './types';
 
 // Helper function to convert Firestore timestamps to Date objects
 const convertTimestamps = (data: Record<string, unknown>): Record<string, unknown> => {
   const converted = { ...data };
-  Object.keys(converted).forEach(key => {
-    if (converted[key] instanceof Timestamp) {
-      converted[key] = (converted[key] as Timestamp).toDate();
+  
+  const convertValue = (value: unknown): unknown => {
+    if (value instanceof Timestamp) {
+      return value.toDate();
+    } else if (Array.isArray(value)) {
+      return value.map(convertValue);
+    } else if (value && typeof value === 'object') {
+      const obj = value as Record<string, unknown>;
+      const convertedObj: Record<string, unknown> = {};
+      Object.keys(obj).forEach(key => {
+        convertedObj[key] = convertValue(obj[key]);
+      });
+      return convertedObj;
     }
+    return value;
+  };
+  
+  Object.keys(converted).forEach(key => {
+    converted[key] = convertValue(converted[key]);
   });
+  
   return converted;
 };
 
@@ -151,12 +169,36 @@ export const getRulesByScope = async (
   );
 };
 
+export const getAllRulesByBusiness = async (businessId: string): Promise<Rule[]> => {
+  console.log('Fetching all rules for business:', businessId);
+  
+  const q = query(
+    collection(db, 'Rules'),
+    where('businessId', '==', businessId)
+  );
+  
+  const querySnapshot = await getDocs(q);
+  const rules = querySnapshot.docs.map(doc => 
+    convertTimestamps({ id: doc.id, ...doc.data() }) as unknown as Rule
+  );
+  
+  console.log('Found rules in database:', rules.length, 'rules');
+  console.log('Rule details:', rules.map(r => ({ id: r.id, type: r.type, scope: r.scope, value: r.value })));
+  
+  return rules;
+};
+
 export const updateRule = async (id: string, updates: Partial<Rule>): Promise<void> => {
   const docRef = doc(db, 'Rules', id);
   await updateDoc(docRef, {
     ...updates,
     updatedAt: serverTimestamp()
   });
+};
+
+export const deleteRule = async (id: string): Promise<void> => {
+  const docRef = doc(db, 'Rules', id);
+  await deleteDoc(docRef);
 };
 
 // Conflict detection and resolution
@@ -307,6 +349,17 @@ export const getArtifactsByBusiness = async (businessId: string, limitCount?: nu
   }
 };
 
+// New function to get a single artifact by ID
+export const getArtifact = async (artifactId: string): Promise<Artifact | null> => {
+  const docRef = doc(db, 'Artifacts', artifactId);
+  const docSnap = await getDoc(docRef);
+  
+  if (docSnap.exists()) {
+    return convertTimestamps({ id: docSnap.id, ...docSnap.data() }) as unknown as Artifact;
+  }
+  return null;
+};
+
 export const searchArtifacts = async (businessId: string, keywords: string[]): Promise<Artifact[]> => {
   // For MVP, we'll use a simple approach. In post-MVP, this could use Algolia
   const q = query(
@@ -337,6 +390,61 @@ export const updateArtifact = async (id: string, updates: Partial<Artifact>): Pr
   });
 };
 
+// Version history functions
+export const saveArtifactVersion = async (artifact: Artifact, changeReason?: string): Promise<string> => {
+  const version = {
+    artifactId: artifact.id,
+    content: artifact.content,
+    title: artifact.title,
+    rulesApplied: artifact.rulesApplied,
+    createdAt: new Date(),
+    version: Date.now(),
+    changeReason,
+  };
+  
+  const docRef = await addDoc(collection(db, 'ArtifactVersions'), version);
+  return docRef.id;
+};
+
+export const getArtifactVersions = async (artifactId: string): Promise<ArtifactVersion[]> => {
+  const q = query(
+    collection(db, 'ArtifactVersions'),
+    where('artifactId', '==', artifactId),
+    orderBy('createdAt', 'desc')
+  );
+  
+  const querySnapshot = await getDocs(q);
+  return querySnapshot.docs.map(doc => 
+    convertTimestamps({ id: doc.id, ...doc.data() }) as unknown as ArtifactVersion
+  );
+};
+
+// Real-time listener for artifact updates
+export const subscribeToArtifact = (
+  artifactId: string, 
+  onUpdate: (artifact: Artifact) => void,
+  onError?: (error: Error) => void
+) => {
+  const docRef = doc(db, 'Artifacts', artifactId);
+  
+  return onSnapshot(
+    docRef,
+    (doc) => {
+      if (doc.exists()) {
+        const updatedArtifact = convertTimestamps({ 
+          id: doc.id, 
+          ...doc.data() 
+        }) as unknown as Artifact;
+        onUpdate(updatedArtifact);
+      }
+    },
+    (error) => {
+      console.error('Error listening to artifact updates:', error);
+      onError?.(error);
+    }
+  );
+};
+
 // Log operations
 export const createLog = async (log: Omit<Log, 'id' | 'createdAt'>): Promise<string> => {
   const docRef = await addDoc(collection(db, 'Logs'), {
@@ -364,6 +472,42 @@ export const logEvent = async (
     });
   } catch (error) {
     console.error('Failed to create log:', error);
+  }
+};
+
+// Enhanced logging function for OpenRouter API calls
+export const logOpenRouterCall = async (
+  userId: string,
+  component: string,
+  model: string,
+  prompt: string,
+  response: string,
+  tokensUsed?: number,
+  requestTimestamp: Date = new Date(),
+  responseTimestamp: Date = new Date()
+): Promise<void> => {
+  try {
+    await createLog({
+      userId,
+      component,
+      level: 'info',
+      message: `OpenRouter API call to ${model}`,
+      details: {
+        model,
+        tokensUsed,
+        duration: responseTimestamp.getTime() - requestTimestamp.getTime()
+      },
+      promptDetails: {
+        model,
+        prompt,
+        response,
+        tokensUsed,
+        requestTimestamp,
+        responseTimestamp
+      }
+    });
+  } catch (error) {
+    console.error('Failed to create OpenRouter log:', error);
   }
 };
 
