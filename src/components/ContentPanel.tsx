@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -31,15 +31,19 @@ const ContentPanel: React.FC<ContentPanelProps> = ({
   const [showUpdateIndicator, setShowUpdateIndicator] = useState(false);
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [showSuccessAnimation, setShowSuccessAnimation] = useState(false);
+  const previousUpdatedAt = useRef<Date | null>(null);
 
   // Show update indicator when artifact is updated
   useEffect(() => {
-    if (artifact.updatedAt) {
+    if (artifact.updatedAt && previousUpdatedAt.current !== artifact.updatedAt) {
       setShowUpdateIndicator(true);
       setShowSuccessAnimation(true);
       
       const timer = setTimeout(() => setShowUpdateIndicator(false), 3000);
       const successTimer = setTimeout(() => setShowSuccessAnimation(false), 2000);
+      
+      // Update the ref to the current updatedAt
+      previousUpdatedAt.current = artifact.updatedAt;
       
       return () => {
         clearTimeout(timer);
