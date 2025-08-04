@@ -4,8 +4,9 @@ import { Badge } from '@/components/ui/badge';
 import { X, ChevronLeft, ChevronRight } from 'lucide-react';
 import FeedbackChat from '@/components/FeedbackChat';
 import ContentPanel from '@/components/ContentPanel';
+import { subscribeToArtifact } from '@/lib/firestore';
+import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import type { Artifact } from '@/lib/types';
-import './SideBySideViewer.css';
 
 interface SideBySideViewerProps {
   artifact: Artifact | null;
@@ -13,6 +14,7 @@ interface SideBySideViewerProps {
   onClose: () => void;
   onFeedback: (artifactId: string) => void;
   onRegenerate: (artifactId: string) => void;
+  onArtifactUpdate?: (updatedArtifact: Artifact) => void;
 }
 
 const SideBySideViewer: React.FC<SideBySideViewerProps> = ({
@@ -20,11 +22,19 @@ const SideBySideViewer: React.FC<SideBySideViewerProps> = ({
   isOpen,
   onClose,
   onFeedback,
-  onRegenerate
+  onRegenerate,
+  onArtifactUpdate
 }) => {
   const [isContentCollapsed, setIsContentCollapsed] = useState(false);
   const [isFeedbackCollapsed, setIsFeedbackCollapsed] = useState(false);
   const [activeTab, setActiveTab] = useState<'content' | 'feedback'>('content');
+
+  // Keyboard shortcuts
+  useKeyboardShortcuts({
+    onRegenerate: () => artifact && onRegenerate(artifact.id),
+    onClose,
+    isEnabled: isOpen
+  });
 
   // Reset state when artifact changes
   useEffect(() => {
@@ -34,6 +44,40 @@ const SideBySideViewer: React.FC<SideBySideViewerProps> = ({
       setActiveTab('content');
     }
   }, [artifact]);
+
+  // Real-time listener for artifact updates
+  useEffect(() => {
+    if (!artifact?.id || !isOpen) return;
+    
+    const unsubscribe = subscribeToArtifact(
+      artifact.id,
+      (updatedArtifact) => {
+        // Notify parent component of the update
+        onArtifactUpdate?.(updatedArtifact);
+      },
+      (error) => {
+        console.error('Error in artifact listener:', error);
+      }
+    );
+    
+    return () => unsubscribe();
+  }, [artifact?.id, isOpen, onArtifactUpdate]);
+
+  // Auto-scroll to content and switch to content tab on mobile when artifact is updated
+  useEffect(() => {
+    if (artifact && artifact.updatedAt) {
+      // Auto-switch to content tab on mobile
+      if (window.innerWidth <= 767) {
+        setActiveTab('content');
+      }
+      
+      // Scroll content to top
+      const contentElement = document.querySelector('.content-panel .overflow-y-auto');
+      if (contentElement) {
+        contentElement.scrollTop = 0;
+      }
+    }
+  }, [artifact?.updatedAt]);
 
   if (!artifact || !isOpen) return null;
 
@@ -90,7 +134,7 @@ const SideBySideViewer: React.FC<SideBySideViewerProps> = ({
               isMobile={true}
             />
           ) : (
-            <div className="h-full">
+            <div className="h-full overflow-hidden">
               <FeedbackChat
                 artifact={artifact}
                 onClose={onClose}
@@ -109,7 +153,7 @@ const SideBySideViewer: React.FC<SideBySideViewerProps> = ({
   return (
     <div className="fixed inset-0 z-50 bg-background">
       {/* Desktop Header */}
-      <div className="flex items-center justify-between p-4 border-b bg-background h-[60px]">
+      <div className="flex items-center justify-between p-4 border-b bg-background h-[60px] flex-shrink-0">
         <div className="flex items-center gap-2">
           <h2 className="text-lg font-semibold">{artifact.title}</h2>
           <Badge variant="outline">{artifact.status}</Badge>
@@ -130,7 +174,7 @@ const SideBySideViewer: React.FC<SideBySideViewerProps> = ({
       <div className="flex h-[calc(100vh-60px)] overflow-hidden">
         {/* Content Panel */}
         <div 
-          className={`transition-all duration-300 ease-in-out ${
+          className={`flex flex-col transition-all duration-300 ease-in-out ${
             isContentCollapsed 
               ? 'w-[60px]' 
               : isFeedbackCollapsed 
@@ -150,7 +194,7 @@ const SideBySideViewer: React.FC<SideBySideViewerProps> = ({
 
         {/* Feedback Panel */}
         <div 
-          className={`transition-all duration-300 ease-in-out ${
+          className={`flex flex-col transition-all duration-300 ease-in-out border-l h-full ${
             isFeedbackCollapsed 
               ? 'w-[60px]' 
               : isContentCollapsed 
@@ -158,17 +202,15 @@ const SideBySideViewer: React.FC<SideBySideViewerProps> = ({
                 : 'w-[40%]'
           }`}
         >
-          <div className="h-full border-l">
-            <FeedbackChat
-              artifact={artifact}
-              onClose={onClose}
-              onRegenerate={onRegenerate}
-              isIntegrated={true}
-              isMobile={false}
-              isCollapsed={isFeedbackCollapsed}
-              onToggleCollapse={() => setIsFeedbackCollapsed(!isFeedbackCollapsed)}
-            />
-          </div>
+          <FeedbackChat
+            artifact={artifact}
+            onClose={onClose}
+            onRegenerate={onRegenerate}
+            isIntegrated={true}
+            isMobile={false}
+            isCollapsed={isFeedbackCollapsed}
+            onToggleCollapse={() => setIsFeedbackCollapsed(!isFeedbackCollapsed)}
+          />
         </div>
       </div>
     </div>
